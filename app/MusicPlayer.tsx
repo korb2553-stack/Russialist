@@ -31,8 +31,10 @@ export default function MusicPlayer({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const userPausedRef = useRef(false);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [needsGesture, setNeedsGesture] = useState(false);
+  const targetVolume = Math.min(
+  1,
+  Math.max(0, (music?.volume ?? 75) / 100)
+);
   const [minimized, setMinimized] = useState(false);
 
   const mp3Src =
@@ -45,45 +47,47 @@ export default function MusicPlayer({
   const targetVolume = Math.min(1, Math.max(0, (music?.volume ?? 75) / 100));
 
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !music?.enabled || !mp3Src) return;
+  const audio = audioRef.current;
 
-    audio.volume = targetVolume;
-    audio.muted = muted;
+  if (!audio || !music?.enabled || !mp3Src) return;
 
-    const tryPlay = () => {
-      if (userPausedRef.current) return;
-      const p = audio.play();
-      if (p !== undefined) {
-        p.then(() => {
-          setPlaying(true);
-          setNeedsGesture(false);
-        }).catch(() => {
-          setPlaying(false);
-          setNeedsGesture(true);
-        });
-      }
-    };
+  userPausedRef.current = false;
+  audio.volume = targetVolume;
+  audio.muted = muted;
 
-    tryPlay();
+  const tryPlay = () => {
+    if (userPausedRef.current) return;
 
-    const unlockOnInteract = () => {
-      if (userPausedRef.current) return;
-      if (audio.paused) {
-        audio
-          .play()
-          .then(() => {
-            setPlaying(true);
-            setNeedsGesture(false);
-          })
-          .catch(() => {});
-      }
-    };
+    audio.play()
+      .then(() => {
+        setPlaying(true);
+        setNeedsGesture(false);
+      })
+      .catch(() => {
+        setPlaying(false);
+        setNeedsGesture(true);
+      });
+  };
 
-    window.addEventListener("pointerdown", unlockOnInteract, { passive: true });
-    window.addEventListener("touchstart", unlockOnInteract, { passive: true });
-    window.addEventListener("keydown", unlockOnInteract, { passive: true });
+  tryPlay();
 
+  const unlockOnInteract = () => {
+    if (userPausedRef.current || !audio.paused) return;
+
+    audio.play()
+      .then(() => {
+        setPlaying(true);
+        setNeedsGesture(false);
+      })
+      .catch(() => {});
+  };
+
+  window.addEventListener("pointerdown", unlockOnInteract);
+
+  return () => {
+    window.removeEventListener("pointerdown", unlockOnInteract);
+  };
+}, [music?.enabled, mp3Src, targetVolume, muted]);
     return () => {
       window.removeEventListener("pointerdown", unlockOnInteract);
       window.removeEventListener("touchstart", unlockOnInteract);
