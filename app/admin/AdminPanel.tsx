@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { defaultContent } from "@/lib/default-content";
+import { FONTS, FONTS_URL, nameStyle } from "@/lib/fonts";
+
 
 type AnyObj = Record<string, any>;
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
