@@ -35,6 +35,8 @@ function socialBg(platform: string | undefined, url: string | undefined, fallbac
   if (key.includes("youtube") || key.includes("youtu.be")) return "#FF0000";
   if (key.includes("twitch")) return "#9146FF";
   if (key.includes("twitter") || key.includes("x.com") || /\bx\b/.test(key))
+  if (key.includes("roblox")) return "#E2231A";
+
     return "#000000";
   return fallback;
 }
