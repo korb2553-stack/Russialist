@@ -264,11 +264,8 @@ export default async function Home() {
   const brandColor = t.brandColor || primaryColor;
   const eyebrowColor = t.eyebrowColor || primaryColor;
   const roleColor = t.roleColor || primaryColor;
-  const avatarBorderColor =
-  t.avatarBorderColor || "#34343a";
-
-const cardBorderColor =
-  t.cardBorderColor || "#34343a";
+  const avatarBorderColor = t.avatarBorderColor || "#34343a";
+  const cardBorderColor = t.cardBorderColor || "#34343a";
   const cardBg = t.cardBg || "rgba(14, 16, 22, 0.78)";
   const dividerColor = t.dividerColor || `${primaryColor}33`;
 
@@ -495,16 +492,18 @@ const cardBorderColor =
                 ))}
             </div>
           </section>
-        <MusicPlayer
-  music={c.music}
-  gradient={gradient}
-  primaryColor={primaryColor}
-  cardBg={cardBg}
-  cardBorderColor={cardBorderColor}
-  textColor={t.text}
-  mutedColor={t.muted || "#aa999b"}
-/>
-      ) : null}
+        ))}
+      </div>
+
+      <MusicPlayer
+        music={c.music}
+        gradient={gradient}
+        primaryColor={primaryColor}
+        cardBg={cardBg}
+        cardBorderColor={cardBorderColor}
+        textColor={t.text}
+        mutedColor={t.muted || "#aa999b"}
+      />
 
       <footer className="footer">{site.footerText}</footer>
     </main>
