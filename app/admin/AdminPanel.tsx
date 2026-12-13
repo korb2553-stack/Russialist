@@ -405,25 +405,12 @@ export default function AdminPanel() {
     setLogged(false);
   }
 
-  async function upload(file: File, field: string) {
-    setUploading(field);
-    setMessage("");
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const r = await fetch("/api/admin/upload", { method: "POST", body: fd });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || "อัปโหลดไม่สำเร็จ");
-      update(field, d.url);
-      setMessage("อัปโหลดรูปสำเร็จ อย่าลืมกดบันทึก");
-    } catch (e: any) {
-      setMessage(e.message);
-    } finally {
-      setUploading("");
-    }
-  }
-
-  async function uploadMemberFile(
+  setMessage(
+  file.type.startsWith("audio/") ||
+  file.name.toLowerCase().endsWith(".mp3")
+    ? "อัปโหลดเพลงสำเร็จ อย่าลืมกดบันทึก"
+    : "อัปโหลดรูปสำเร็จ อย่าลืมกดบันทึก"
+);
     file: File,
     key: "avatarUrl" | "avatarDecorationUrl"
   ) {
