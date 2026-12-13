@@ -56,18 +56,8 @@ function mergeContent(raw: AnyObj): AnyObj {
   };
 }
 
-const fonts = [
-  "Prompt",
-  "Kanit",
-  "Sarabun",
-  "Mitr",
-  "Mali",
-  "IBM Plex Sans Thai",
-  "Noto Sans Thai",
-  "K2D",
-  "Chakra Petch",
-  "Arial",
-];
+const fonts = FONTS;
+
 
 const SOCIAL_PLATFORMS = [
   "Instagram",
