@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +12,16 @@ type MusicConfig = {
   autoplay?: boolean;
 };
 
+type MusicPlayerProps = {
+  music?: MusicConfig;
+  gradient: string;
+  primaryColor: string;
+  cardBg: string;
+  cardBorderColor: string;
+  textColor: string;
+  mutedColor: string;
+};
+
 export default function MusicPlayer({
   music,
   gradient,
@@ -19,17 +30,10 @@ export default function MusicPlayer({
   cardBorderColor,
   textColor,
   mutedColor,
-}: {
-  music?: MusicConfig;
-  gradient: string;
-  primaryColor: string;
-  cardBg: string;
-  cardBorderColor: string;
-  textColor: string;
-  mutedColor: string;
-}) {
+}: MusicPlayerProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const userPausedRef = useRef(false);
+
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [needsGesture, setNeedsGesture] = useState(false);
@@ -38,106 +42,139 @@ export default function MusicPlayer({
   const mp3Src =
     music?.mp3Url?.trim() ||
     (music?.youtubeUrl &&
-    /\.(mp3|wav|ogg|m4a)(\?.*)?$/i.test(music.youtubeUrl.trim())
+    /\.(mp3|wav|ogg|m4a)(\?.*)?$/i.test(
+      music.youtubeUrl.trim()
+    )
       ? music.youtubeUrl.trim()
       : "");
 
-  const targetVolume = Math.min(1, Math.max(0, (music?.volume ?? 75) / 100));
+  const targetVolume = Math.min(
+    1,
+    Math.max(0, (music?.volume ?? 75) / 100)
+  );
 
+  // Update volume and mute state
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !music?.enabled || !mp3Src) return;
+    if (!audio) return;
 
     audio.volume = targetVolume;
     audio.muted = muted;
+  }, [targetVolume, muted]);
+
+  // Handle audio source and autoplay
+  useEffect(() => {
+    const audio = audioRef.current;
+
+    if (!audio || !music?.enabled || !mp3Src) {
+      setPlaying(false);
+      return;
+    }
+
+    userPausedRef.current = false;
+    setPlaying(false);
+
+    audio.load();
 
     const tryPlay = () => {
       if (userPausedRef.current) return;
-      const p = audio.play();
-      if (p !== undefined) {
-        p.then(() => {
+
+      audio.play()
+        .then(() => {
           setPlaying(true);
           setNeedsGesture(false);
-        }).catch(() => {
+        })
+        .catch(() => {
           setPlaying(false);
           setNeedsGesture(true);
         });
-      }
     };
 
     tryPlay();
 
     const unlockOnInteract = () => {
-      if (userPausedRef.current) return;
-      if (audio.paused) {
-        audio
-          .play()
-          .then(() => {
-            setPlaying(true);
-            setNeedsGesture(false);
-          })
-          .catch(() => {});
-      }
+      if (userPausedRef.current || !audio.paused) return;
+
+      audio.play()
+        .then(() => {
+          setPlaying(true);
+          setNeedsGesture(false);
+        })
+        .catch(() => {
+          setNeedsGesture(true);
+        });
     };
 
-    window.addEventListener("pointerdown", unlockOnInteract, { passive: true });
-    window.addEventListener("touchstart", unlockOnInteract, { passive: true });
-    window.addEventListener("keydown", unlockOnInteract, { passive: true });
+    window.addEventListener(
+      "pointerdown",
+      unlockOnInteract,
+      { passive: true }
+    );
 
     return () => {
-      window.removeEventListener("pointerdown", unlockOnInteract);
-      window.removeEventListener("touchstart", unlockOnInteract);
-      window.removeEventListener("keydown", unlockOnInteract);
+      window.removeEventListener(
+        "pointerdown",
+        unlockOnInteract
+      );
+
+      audio.pause();
     };
-  }, [music?.enabled, mp3Src, targetVolume]);
+  }, [music?.enabled, mp3Src]);
 
   if (!music?.enabled) return null;
-  if (!mp3Src && !music?.youtubeUrl) return null;
 
-  function toggleMute() {
-    const audio = audioRef.current;
-    if (!audio) return;
-    const nextMuted = !muted;
-    audio.muted = nextMuted;
-    setMuted(nextMuted);
-    if (!nextMuted && audio.paused && !userPausedRef.current) {
-      audio
-        .play()
-        .then(() => {
-          setPlaying(true);
-          setNeedsGesture(false);
-        })
-        .catch(() => {});
-    }
-  }
-
-  function togglePlay() {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (audio.paused) {
-      userPausedRef.current = false;
-      audio
-        .play()
-        .then(() => {
-          setPlaying(true);
-          setNeedsGesture(false);
-        })
-        .catch(() => {});
-    } else {
-      userPausedRef.current = true;
-      audio.pause();
-      setPlaying(false);
-    }
-  }
-
+  // YouTube fallback
   if (!mp3Src && music?.youtubeUrl) {
     return (
       <div className="musicbar">
-        <a href={music.youtubeUrl} target="_blank" rel="noreferrer">
-          ♫ {music.title || "RUSSIA MUSIC"} · เปิดเพลงบน YouTube ↗
+        <a
+          href={music.youtubeUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          ♫ {music.title || "RUSSIA MUSIC"}
+          {" · เปิดเพลงบน YouTube ↗"}
         </a>
       </div>
     );
+  }
+
+  if (!mp3Src) return null;
+
+  // Toggle mute
+  function toggleMute() {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const nextMuted = !muted;
+
+    audio.muted = nextMuted;
+    setMuted(nextMuted);
+  }
+
+  // Toggle play and pause
+  function togglePlay() {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (audio.paused) {
+      userPausedRef.current = false;
+
+      audio.play()
+        .then(() => {
+          setPlaying(true);
+          setNeedsGesture(false);
+        })
+        .catch(() => {
+          setPlaying(false);
+          setNeedsGesture(true);
+        });
+    } else {
+      userPausedRef.current = true;
+
+      audio.pause();
+      setPlaying(false);
+    }
   }
 
   return (
@@ -150,6 +187,14 @@ export default function MusicPlayer({
         playsInline
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
+        onEnded={() => {
+          // loop handles replay automatically
+          setPlaying(false);
+        }}
+        onError={() => {
+          setPlaying(false);
+          setNeedsGesture(true);
+        }}
       />
 
       {minimized ? (
@@ -172,6 +217,23 @@ export default function MusicPlayer({
         >
           <button
             type="button"
+            onClick={togglePlay}
+            title={playing ? "หยุดเพลง" : "เล่นเพลง"}
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: "50%",
+              border: "none",
+              background: gradient,
+              color: "#fff",
+              cursor: "pointer",
+            }}
+          >
+            {playing ? "❚❚" : "▶"}
+          </button>
+
+          <button
+            type="button"
             onClick={toggleMute}
             title={muted ? "เปิดเสียงเพลง" : "ปิดเสียงเพลง"}
             style={{
@@ -179,17 +241,14 @@ export default function MusicPlayer({
               height: 34,
               borderRadius: "50%",
               border: "none",
-              background: muted ? "rgba(255,255,255,0.12)" : gradient,
+              background: "rgba(255,255,255,0.12)",
               color: "#fff",
               cursor: "pointer",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: 15,
             }}
           >
             {muted ? "🔇" : "🔊"}
           </button>
+
           <button
             type="button"
             onClick={() => setMinimized(false)}
@@ -268,19 +327,22 @@ export default function MusicPlayer({
               >
                 ♫ {music.title || "RUSSIA MUSIC"}
               </div>
+
               <div
                 style={{
                   fontSize: 11,
-                  color: needsGesture ? primaryColor : mutedColor,
+                  color: needsGesture
+                    ? primaryColor
+                    : mutedColor,
                   marginTop: 2,
                 }}
               >
                 {muted
                   ? "ปิดเสียงเพลงอยู่"
                   : playing
-                  ? "กำลังเล่นเพลงอัตโนมัติ"
+                  ? "กำลังเล่นเพลง"
                   : needsGesture
-                  ? "แตะหน้าจอหรือกด ▶ เพื่อเปิดเสียง"
+                  ? "แตะ ▶ เพื่อเริ่มเล่นเพลง"
                   : "พร้อมเล่นเพลง"}
               </div>
             </div>
@@ -291,8 +353,8 @@ export default function MusicPlayer({
               style={{
                 border: `1px solid ${cardBorderColor}`,
                 background: muted
-                  ? "rgba(239, 68, 68, 0.2)"
-                  : "rgba(255, 255, 255, 0.08)",
+                  ? "rgba(239,68,68,0.2)"
+                  : "rgba(255,255,255,0.08)",
                 color: textColor,
                 borderRadius: 999,
                 padding: "6px 11px",
