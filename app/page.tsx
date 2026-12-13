@@ -2,7 +2,6 @@ import MusicPlayer from "@/app/MusicPlayer";
 import { unstable_noStore as noStore } from "next/cache";
 import { defaultContent } from "@/lib/default-content";
 import { getSupabaseAdmin } from "@/lib/supabase";
-import { FONTS_URL, nameStyle } from "@/lib/fonts";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -19,10 +18,8 @@ function hexBrightness(hex: string): number {
 
 function getPrimaryThemeColor(colors: string[], fallback = "#38bdf8"): string {
   if (!Array.isArray(colors) || colors.length === 0) return fallback;
-  return (
-    [...colors].sort((a, b) => hexBrightness(b) - hexBrightness(a))[0] ||
-    fallback
-  );
+  const sorted = [...colors].sort((a, b) => hexBrightness(b) - hexBrightness(a));
+  return sorted.find((c) => hexBrightness(c) <= 220) ?? sorted[0] ?? fallback;
 }
 
 function socialBg(platform: string | undefined, url: string | undefined, fallback: string): string {
@@ -31,10 +28,10 @@ function socialBg(platform: string | undefined, url: string | undefined, fallbac
     return "linear-gradient(45deg,#f09433 0%,#e6683c 25%,#dc2743 50%,#cc2366 75%,#bc1888 100%)";
   if (key.includes("facebook") || /\bfb\b/.test(key)) return "#1877F2";
   if (key.includes("discord")) return "#5865F2";
-  if (key.includes("roblox")) return "#E2231A";
   if (key.includes("tiktok")) return "#000000";
   if (key.includes("youtube") || key.includes("youtu.be")) return "#FF0000";
   if (key.includes("twitch")) return "#9146FF";
+  if (key.includes("roblox")) return "#E2231A";
   if (key.includes("twitter") || key.includes("x.com") || /\bx\b/.test(key))
     return "#000000";
   return fallback;
@@ -199,14 +196,6 @@ function SocialIcon({ platform, url }: { platform?: string; url?: string }) {
     );
   }
 
-  if (key.includes("roblox")) {
-    return (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M18.926 23.998 0 18.892 5.075.002 24 5.108ZM15.348 10.09l-5.282-1.453-1.414 5.273 5.282 1.453z" />
-      </svg>
-    );
-  }
-
   if (key.includes("tiktok")) {
     return (
       <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
@@ -219,6 +208,14 @@ function SocialIcon({ platform, url }: { platform?: string; url?: string }) {
     return (
       <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
         <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+      </svg>
+    );
+  }
+
+  if (key.includes("roblox")) {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M18.926 23.998 0 18.892 5.075.002 24 5.108ZM15.348 10.09l-5.282-1.453-1.414 5.273 5.282 1.453z" />
       </svg>
     );
   }
@@ -317,7 +314,6 @@ export default async function Home() {
       }}
     >
       <style>{`
-        @import url("${FONTS_URL}");
         .topbar {
           border-bottom-color: ${dividerColor} !important;
           background: rgba(10, 11, 15, 0.75) !important;
@@ -478,7 +474,16 @@ export default async function Home() {
                         </div>
                       ) : null}
                     </div>
-                    <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
+                    <h3
+                      style={{
+                        ...(m.nameFont
+                          ? { fontFamily: `${m.nameFont}, sans-serif` }
+                          : {}),
+                        ...(m.nameColor ? { color: m.nameColor } : {}),
+                      }}
+                    >
+                      {m.name}
+                    </h3>
                     <div className="role">{m.title || cat.name}</div>
                     {c.display?.showDiscordId && m.discordId ? (
                       <div
@@ -489,7 +494,7 @@ export default async function Home() {
                     ) : null}
                     <div className="socials">
                       {(m.socials ?? [])
-                        .filter((s: any) => s.enabled !== false && s.url)
+                        .filter((s: any) => s.enabled !== false && s.url?.trim())
                         .map((s: any, i: number) => (
                           <a
                             key={i}
