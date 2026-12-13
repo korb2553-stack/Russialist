@@ -69,6 +69,7 @@ const SOCIAL_PLATFORMS = [
   "YouTube",
   "X",
   "Twitch",
+  "Roblox",
   "Website",
 ];
 
