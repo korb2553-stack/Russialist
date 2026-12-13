@@ -405,12 +405,30 @@ export default function AdminPanel() {
     setLogged(false);
   }
 
-  setMessage(
-  file.type.startsWith("audio/") ||
-  file.name.toLowerCase().endsWith(".mp3")
-    ? "อัปโหลดเพลงสำเร็จ อย่าลืมกดบันทึก"
-    : "อัปโหลดรูปสำเร็จ อย่าลืมกดบันทึก"
-);
+  async function upload(file: File, path: string) {
+    setUploading(path);
+    setMessage("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const r = await fetch("/api/admin/upload", { method: "POST", body: fd });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "อัปโหลดไม่สำเร็จ");
+      update(path, d.url);
+      setMessage(
+        file.type.startsWith("audio/") ||
+          file.name.toLowerCase().endsWith(".mp3")
+          ? "อัปโหลดเพลงสำเร็จ อย่าลืมกดบันทึก"
+          : "อัปโหลดรูปสำเร็จ อย่าลืมกดบันทึก"
+      );
+    } catch (e: any) {
+      setMessage(e.message);
+    } finally {
+      setUploading("");
+    }
+  }
+
+  async function uploadMemberFile(
     file: File,
     key: "avatarUrl" | "avatarDecorationUrl"
   ) {
@@ -1164,103 +1182,88 @@ export default function AdminPanel() {
                         update("music.enabled", e.target.checked)
                       }
                     />{" "}
-                    เปิดแสดงลิงก์เพลง
+                    เปิดเครื่องเล่นเพลงบนเว็บไซต์
                   </label>
-                  {field("ชื่อเพลง / ชื่อ Playlist", "music.title")}
+
+                  {field("ชื่อเพลง", "music.title", "RUSSIA MUSIC")}
+
+                  <div className="field">
+                    <span>ไฟล์เพลง MP3 (ไม่เกิน 20 MB)</span>
+                    <input
+                      value={data.music.mp3Url || ""}
+                      placeholder="URL เพลงจะปรากฏหลังอัปโหลด"
+                      onChange={(e) => update("music.mp3Url", e.target.value)}
+                    />
+                    <label className="upload-btn">
+                      {uploading === "music.mp3Url"
+                        ? "กำลังอัปโหลดเพลง..."
+                        : "เลือกไฟล์ MP3 จาก iPhone / อุปกรณ์"}
+                      <input
+                        hidden
+                        type="file"
+                        accept=".mp3,audio/mpeg,audio/mp3"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) upload(file, "music.mp3Url");
+                          e.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
+                    {data.music.mp3Url ? (
+                      <audio
+                        controls
+                        preload="none"
+                        src={data.music.mp3Url}
+                        style={{ width: "100%", marginTop: 10 }}
+                      />
+                    ) : null}
+                    <p className="help">
+                      อัปโหลดแล้วกดปุ่มบันทึกด้านบน เพลงจะเล่นวนซ้ำบนหน้าเว็บไซต์
+                    </p>
+                  </div>
+
                   {field(
-                    "YouTube URL",
-                   {tab === "music" && (
-  <>
-    <label className="check-row">
-      <input
-        type="checkbox"
-        checked={!!data.music.enabled}
-        onChange={(e) =>
-          update("music.enabled", e.target.checked)
-        }
-      />
-      {" "}เปิดเครื่องเล่นเพลงบนเว็บไซต์
-    </label>
+                    "YouTube URL (ลิงก์สำรองเมื่อไม่มี MP3)",
+                    "music.youtubeUrl",
+                    "https://www.youtube.com/watch?v=..."
+                  )}
 
-    {field("ชื่อเพลง", "music.title", "RUSSIA MUSIC")}
+                  <label className="field">
+                    <span>ระดับเสียงเริ่มต้น</span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={data.music.volume ?? 50}
+                      onChange={(e) =>
+                        update("music.volume", Number(e.target.value))
+                      }
+                    />
+                    <b>{data.music.volume ?? 50}%</b>
+                  </label>
 
-    <div className="field">
-      <span>ไฟล์เพลง MP3 (ไม่เกิน 20 MB)</span>
+                  <p className="help">
+                    เครื่องเล่นมีปุ่มเล่น/หยุด ปิด/เปิดเสียง และย่อหน้าต่างเพลง
+                    เบราว์เซอร์บนมือถืออาจต้องแตะหน้าจอก่อนจึงเริ่มเล่นเสียงได้
+                  </p>
+                </>
+              )}
 
-      <input
-        value={data.music.mp3Url || ""}
-        placeholder="URL เพลงจะปรากฏหลังอัปโหลด"
-        onChange={(e) =>
-          update("music.mp3Url", e.target.value)
-        }
-      />
-
-      <label className="upload-btn">
-        {uploading === "music.mp3Url"
-          ? "กำลังอัปโหลดเพลง..."
-          : "เลือกไฟล์ MP3 จาก iPhone / อุปกรณ์"}
-
-        <input
-          hidden
-          type="file"
-          accept=".mp3,audio/mpeg,audio/mp3"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-
-            if (file) {
-              upload(file, "music.mp3Url");
-            }
-
-            e.currentTarget.value = "";
-          }}
-        />
-      </label>
-
-      {data.music.mp3Url ? (
-        <audio
-          controls
-          preload="none"
-          src={data.music.mp3Url}
-          style={{
-            width: "100%",
-            marginTop: 10,
-          }}
-        />
-      ) : null}
-
-      <p className="help">
-        อัปโหลดแล้วกดปุ่มบันทึกด้านบน เพลงจะเล่นวนซ้ำบนหน้าเว็บไซต์
-      </p>
-    </div>
-
-    {field(
-      "YouTube URL (ใช้เป็นลิงก์สำรองเมื่อไม่มี MP3)",
-      "music.youtubeUrl",
-      "https://www.youtube.com/watch?v=..."
-    )}
-
-    <label className="field">
-      <span>ระดับเสียงเริ่มต้น</span>
-
-      <input
-        type="range"
-        min="0"
-        max="100"
-        value={data.music.volume ?? 50}
-        onChange={(e) =>
-          update("music.volume", Number(e.target.value))
-        }
-      />
-
-      <b>{data.music.volume ?? 50}%</b>
-    </label>
-
-    <p className="help">
-      เครื่องเล่นมีปุ่มเล่น/หยุด ปิด/เปิดเสียง และย่อหน้าต่างเพลง
-      เบราว์เซอร์บนมือถืออาจต้องแตะหน้าจอก่อนจึงเริ่มเล่นเสียงได้
-    </p>
-  </>
-)}
+              {tab === "display" && (
+                <>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={!!data.display.showDiscordId}
+                      onChange={(e) =>
+                        update("display.showDiscordId", e.target.checked)
+                      }
+                    />{" "}
+                    แสดง Discord ID บนการ์ด
+                  </label>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
                       checked={!!data.display.animation}
                       onChange={(e) =>
                         update("display.animation", e.target.checked)
