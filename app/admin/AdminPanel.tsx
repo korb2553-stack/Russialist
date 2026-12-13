@@ -1169,64 +1169,98 @@ export default function AdminPanel() {
                   {field("ชื่อเพลง / ชื่อ Playlist", "music.title")}
                   {field(
                     "YouTube URL",
-                    "music.youtubeUrl",
-                    "https://www.youtube.com/watch?v=..."
-                  )}
-                  <label className="check-row">
-                    <input
-                      type="checkbox"
-                      checked={!!data.music.playlist}
-                      onChange={(e) =>
-                        update("music.playlist", e.target.checked)
-                      }
-                    />{" "}
-                    ลิงก์เป็น Playlist
-                  </label>
-                  <label className="field">
-                    <span>ระดับเสียง (ใช้เป็นค่าตั้งต้นเมื่อเพิ่ม player)</span>
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={data.music.volume}
-                      onChange={(e) =>
-                        update("music.volume", Number(e.target.value))
-                      }
-                    />
-                    <b>{data.music.volume}%</b>
-                  </label>
-                  <p className="help">
-                    ขณะนี้หน้าเว็บจะแสดงปุ่มเปิด YouTube
-                    ยังไม่ใช่เครื่องเล่นเพลงฝังในหน้าเว็บ
-                  </p>
-                </>
-              )}
+                   {tab === "music" && (
+  <>
+    <label className="check-row">
+      <input
+        type="checkbox"
+        checked={!!data.music.enabled}
+        onChange={(e) =>
+          update("music.enabled", e.target.checked)
+        }
+      />
+      {" "}เปิดเครื่องเล่นเพลงบนเว็บไซต์
+    </label>
 
-              {tab === "display" && (
-                <>
-                  <label className="check-row">
-                    <input
-                      type="checkbox"
-                      checked={!!data.display.showDiscordId}
-                      onChange={(e) =>
-                        update("display.showDiscordId", e.target.checked)
-                      }
-                    />{" "}
-                    แสดง Discord ID บนการ์ดสมาชิก
-                  </label>
-                  <label className="check-row">
-                    <input
-                      type="checkbox"
-                      checked={!!data.display.showSocialLabels}
-                      onChange={(e) =>
-                        update("display.showSocialLabels", e.target.checked)
-                      }
-                    />{" "}
-                    แสดงชื่อแพลตฟอร์มบนปุ่ม Social
-                  </label>
-                  <label className="check-row">
-                    <input
-                      type="checkbox"
+    {field("ชื่อเพลง", "music.title", "RUSSIA MUSIC")}
+
+    <div className="field">
+      <span>ไฟล์เพลง MP3 (ไม่เกิน 20 MB)</span>
+
+      <input
+        value={data.music.mp3Url || ""}
+        placeholder="URL เพลงจะปรากฏหลังอัปโหลด"
+        onChange={(e) =>
+          update("music.mp3Url", e.target.value)
+        }
+      />
+
+      <label className="upload-btn">
+        {uploading === "music.mp3Url"
+          ? "กำลังอัปโหลดเพลง..."
+          : "เลือกไฟล์ MP3 จาก iPhone / อุปกรณ์"}
+
+        <input
+          hidden
+          type="file"
+          accept=".mp3,audio/mpeg,audio/mp3"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+
+            if (file) {
+              upload(file, "music.mp3Url");
+            }
+
+            e.currentTarget.value = "";
+          }}
+        />
+      </label>
+
+      {data.music.mp3Url ? (
+        <audio
+          controls
+          preload="none"
+          src={data.music.mp3Url}
+          style={{
+            width: "100%",
+            marginTop: 10,
+          }}
+        />
+      ) : null}
+
+      <p className="help">
+        อัปโหลดแล้วกดปุ่มบันทึกด้านบน เพลงจะเล่นวนซ้ำบนหน้าเว็บไซต์
+      </p>
+    </div>
+
+    {field(
+      "YouTube URL (ใช้เป็นลิงก์สำรองเมื่อไม่มี MP3)",
+      "music.youtubeUrl",
+      "https://www.youtube.com/watch?v=..."
+    )}
+
+    <label className="field">
+      <span>ระดับเสียงเริ่มต้น</span>
+
+      <input
+        type="range"
+        min="0"
+        max="100"
+        value={data.music.volume ?? 50}
+        onChange={(e) =>
+          update("music.volume", Number(e.target.value))
+        }
+      />
+
+      <b>{data.music.volume ?? 50}%</b>
+    </label>
+
+    <p className="help">
+      เครื่องเล่นมีปุ่มเล่น/หยุด ปิด/เปิดเสียง และย่อหน้าต่างเพลง
+      เบราว์เซอร์บนมือถืออาจต้องแตะหน้าจอก่อนจึงเริ่มเล่นเสียงได้
+    </p>
+  </>
+)}
                       checked={!!data.display.animation}
                       onChange={(e) =>
                         update("display.animation", e.target.checked)
