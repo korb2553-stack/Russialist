@@ -23,6 +23,20 @@ function getPrimaryThemeColor(colors: string[], fallback = "#38bdf8"): string {
   );
 }
 
+function socialBg(platform: string | undefined, url: string | undefined, fallback: string): string {
+  const key = `${platform ?? ""} ${url ?? ""}`.toLowerCase();
+  if (key.includes("instagram") || /\big\b/.test(key))
+    return "linear-gradient(45deg,#f09433 0%,#e6683c 25%,#dc2743 50%,#cc2366 75%,#bc1888 100%)";
+  if (key.includes("facebook") || /\bfb\b/.test(key)) return "#1877F2";
+  if (key.includes("discord")) return "#5865F2";
+  if (key.includes("tiktok")) return "#000000";
+  if (key.includes("youtube") || key.includes("youtu.be")) return "#FF0000";
+  if (key.includes("twitch")) return "#9146FF";
+  if (key.includes("twitter") || key.includes("x.com") || /\bx\b/.test(key))
+    return "#000000";
+  return fallback;
+}
+
 function mergeContent(raw: AnyObj): AnyObj {
   const d = clone(defaultContent);
   return {
@@ -547,6 +561,8 @@ export default function AdminPanel() {
       avatarDecorationUrl: "",
       avatarDecorationPreset: "none",
       discordId: "",
+      nameFont: "",
+      nameColor: "",
       socials: [],
     });
   }
@@ -584,6 +600,7 @@ export default function AdminPanel() {
     gradColors,
     data.theme?.accent || "#38bdf8"
   );
+  const useBrandColors = data.display?.socialBrandColors !== false;
 
   if (!logged)
     return (
@@ -758,7 +775,16 @@ export default function AdminPanel() {
                           ) : null}
                         </div>
                         <div className="member-info">
-                          <b>{m.name}</b>
+                          <b
+                            style={{
+                              ...(m.nameFont
+                                ? { fontFamily: `${m.nameFont}, sans-serif` }
+                                : {}),
+                              ...(m.nameColor ? { color: m.nameColor } : {}),
+                            }}
+                          >
+                            {m.name}
+                          </b>
                           <small>
                             {m.title || "ไม่ระบุตำแหน่ง"} ·{" "}
                             {data.categories.find(
@@ -785,7 +811,13 @@ export default function AdminPanel() {
                                       width: 24,
                                       height: 24,
                                       borderRadius: "50%",
-                                      background: activeGradient,
+                                      background: useBrandColors
+                                        ? socialBg(
+                                            s.platform,
+                                            s.url,
+                                            activeGradient
+                                          )
+                                        : activeGradient,
                                       display: "inline-flex",
                                       alignItems: "center",
                                       justifyContent: "center",
@@ -1271,6 +1303,16 @@ export default function AdminPanel() {
                     />{" "}
                     เปิดแอนิเมชัน
                   </label>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={data.display.socialBrandColors !== false}
+                      onChange={(e) =>
+                        update("display.socialBrandColors", e.target.checked)
+                      }
+                    />{" "}
+                    ไอคอนโซเชียลใช้สีแบรนด์ดั้งเดิม
+                  </label>
                   <label className="field">
                     <span>จำนวนคอลัมน์สมาชิก</span>
                     <select
@@ -1409,8 +1451,23 @@ export default function AdminPanel() {
                     </div>
                   ) : null}
                 </div>
+                <div
+                  style={{
+                    fontSize: 16,
+                    fontWeight: 700,
+                    marginBottom: 4,
+                    ...(memberForm.nameFont
+                      ? { fontFamily: `${memberForm.nameFont}, sans-serif` }
+                      : {}),
+                    ...(memberForm.nameColor
+                      ? { color: memberForm.nameColor }
+                      : {}),
+                  }}
+                >
+                  {memberForm.name || "ตัวอย่างชื่อ"}
+                </div>
                 <small style={{ color: "#aa999b", fontSize: 11 }}>
-                  ตัวอย่างรูปโปรไฟล์และกรอบตกแต่งสไตล์ Discord
+                  ตัวอย่างรูปโปรไฟล์ กรอบ Discord และชื่อ
                 </small>
               </div>
 
@@ -1435,6 +1492,54 @@ export default function AdminPanel() {
                       }))
                     }
                   />
+                </label>
+                <label className="field">
+                  <span>ฟอนต์ชื่อ (เฉพาะคนนี้)</span>
+                  <select
+                    value={memberForm.nameFont || ""}
+                    onChange={(e) =>
+                      setMemberForm((m: any) => ({
+                        ...m,
+                        nameFont: e.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">ใช้ฟอนต์หลักของเว็บ</option>
+                    {fonts.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field color-field">
+                  <span>สีชื่อ (เฉพาะคนนี้)</span>
+                  <div>
+                    <input
+                      type="color"
+                      value={
+                        /^#[0-9a-f]{6}$/i.test(memberForm.nameColor || "")
+                          ? memberForm.nameColor
+                          : "#ffffff"
+                      }
+                      onChange={(e) =>
+                        setMemberForm((m: any) => ({
+                          ...m,
+                          nameColor: e.target.value,
+                        }))
+                      }
+                    />
+                    <input
+                      value={memberForm.nameColor || ""}
+                      placeholder="ว่าง = สีเดิมของธีม"
+                      onChange={(e) =>
+                        setMemberForm((m: any) => ({
+                          ...m,
+                          nameColor: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
                 </label>
                 <div className="field">
                   <span>URL รูปโปรไฟล์</span>
@@ -1674,7 +1779,9 @@ export default function AdminPanel() {
                       width: 34,
                       height: 34,
                       borderRadius: "50%",
-                      background: activeGradient,
+                      background: useBrandColors
+                        ? socialBg(s.platform, s.url, activeGradient)
+                        : activeGradient,
                       display: "inline-flex",
                       alignItems: "center",
                       justifyContent: "center",
