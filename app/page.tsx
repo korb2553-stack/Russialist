@@ -6,6 +6,153 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
+function hexBrightness(hex: string): number {
+  const clean = (hex || "").replace("#", "");
+  if (clean.length !== 6) return 128;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+function getPrimaryThemeColor(colors: string[], fallback = "#38bdf8"): string {
+  if (!Array.isArray(colors) || colors.length === 0) return fallback;
+  return (
+    [...colors].sort((a, b) => hexBrightness(b) - hexBrightness(a))[0] ||
+    fallback
+  );
+}
+
+function DiscordDecoration({ preset }: { preset?: string }) {
+  switch (preset) {
+    case "nitro-neon":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="51" fill="none" stroke="#38bdf8" strokeWidth="3.5" strokeDasharray="42 14 12 14" style={{ filter: "drop-shadow(0 0 6px #38bdf8)" }} />
+          <circle cx="60" cy="60" r="46.5" fill="none" stroke="#c084fc" strokeWidth="2" strokeDasharray="24 18" style={{ filter: "drop-shadow(0 0 5px #c084fc)" }} />
+          <circle cx="22" cy="26" r="3.5" fill="#7dd3fc" />
+          <circle cx="98" cy="94" r="3.5" fill="#e879f9" />
+          <circle cx="96" cy="24" r="2.5" fill="#ffffff" />
+        </svg>
+      );
+    case "cyber-glitch":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="50" fill="none" stroke="#00f5d4" strokeWidth="3" strokeDasharray="30 8 6 8" style={{ filter: "drop-shadow(0 0 5px #00f5d4)" }} />
+          <circle cx="62" cy="59" r="50" fill="none" stroke="#ff007f" strokeWidth="2" strokeDasharray="18 22" opacity="0.85" />
+          <path d="M12 60 H22 M98 60 H108 M60 12 V22 M60 98 V108" stroke="#00f5d4" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+    case "golden-crown":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#fbbf24" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px rgba(251,191,36,0.8))" }} />
+          <circle cx="60" cy="60" r="53" fill="none" stroke="#fde68a" strokeWidth="1.2" strokeDasharray="4 6" />
+          <path d="M36 18 L43 5 L53 14 L60 2 L67 14 L77 5 L84 18 Z" fill="#fbbf24" stroke="#fef08a" strokeWidth="1.5" strokeLinejoin="round" style={{ filter: "drop-shadow(0 2px 6px rgba(251,191,36,0.9))" }} />
+          <circle cx="60" cy="11" r="2.2" fill="#ef4444" />
+          <circle cx="47" cy="13" r="1.8" fill="#38bdf8" />
+          <circle cx="73" cy="13" r="1.8" fill="#38bdf8" />
+        </svg>
+      );
+    case "sakura":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#f9a8d4" strokeWidth="2.8" style={{ filter: "drop-shadow(0 0 6px #f472b6)" }} />
+          {[
+            [24, 24],
+            [96, 28],
+            [22, 92],
+            [94, 94],
+          ].map(([cx, cy], idx) => (
+            <g key={idx} transform={`translate(${cx},${cy})`}>
+              <circle cx="0" cy="-5" r="4.2" fill="#fbcfe8" />
+              <circle cx="4.8" cy="-1.5" r="4.2" fill="#f9a8d4" />
+              <circle cx="3" cy="4" r="4.2" fill="#fbcfe8" />
+              <circle cx="-3" cy="4" r="4.2" fill="#f9a8d4" />
+              <circle cx="-4.8" cy="-1.5" r="4.2" fill="#fbcfe8" />
+              <circle cx="0" cy="0" r="2.2" fill="#be185d" />
+            </g>
+          ))}
+        </svg>
+      );
+    case "dragon-fire":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#f97316" strokeWidth="3.5" style={{ filter: "drop-shadow(0 0 8px #ef4444)" }} />
+          <path d="M22 42 C10 30, 18 14, 30 22 C24 30, 28 36, 22 42 Z" fill="#fb923c" />
+          <path d="M98 42 C110 30, 102 14, 90 22 C96 30, 92 36, 98 42 Z" fill="#fb923c" />
+          <path d="M20 82 C8 94, 18 110, 32 100 C24 94, 26 88, 20 82 Z" fill="#ef4444" />
+          <path d="M100 82 C112 94, 102 110, 88 100 C96 94, 94 88, 100 82 Z" fill="#ef4444" />
+          <path d="M52 10 C56 0, 64 0, 68 10 C62 8, 58 8, 52 10 Z" fill="#fde047" />
+        </svg>
+      );
+    case "frost-ice":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#7dd3fc" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #38bdf8)" }} />
+          <polygon points="60,2 65,13 55,13" fill="#e0f2fe" />
+          <polygon points="60,118 65,107 55,107" fill="#e0f2fe" />
+          <polygon points="2,60 13,55 13,65" fill="#bae6fd" />
+          <polygon points="118,60 107,55 107,65" fill="#bae6fd" />
+          <polygon points="20,20 30,24 24,30" fill="#7dd3fc" />
+          <polygon points="100,20 90,24 96,30" fill="#7dd3fc" />
+          <polygon points="20,100 30,96 24,90" fill="#7dd3fc" />
+          <polygon points="100,100 90,96 96,90" fill="#7dd3fc" />
+        </svg>
+      );
+    case "angel-halo":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="48.5" fill="none" stroke="#fef08a" strokeWidth="2.2" opacity="0.85" />
+          <ellipse cx="60" cy="8" rx="24" ry="5.5" fill="none" stroke="#fde047" strokeWidth="3.5" style={{ filter: "drop-shadow(0 0 6px #fef08a)" }} />
+          <path d="M12 56 C0 46, 2 34, 14 42 C6 48, 8 54, 12 56 Z" fill="#fef9c3" />
+          <path d="M108 56 C120 46, 118 34, 106 42 C114 48, 112 54, 108 56 Z" fill="#fef9c3" />
+        </svg>
+      );
+    case "devil-horns":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#e11d48" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px #be123c)" }} />
+          <path d="M30 24 C18 14, 20 2, 32 6 C28 12, 33 17, 38 20 Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1" />
+          <path d="M90 24 C102 14, 100 2, 88 6 C92 12, 87 17, 82 20 Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1" />
+          <path d="M84 102 Q98 114 108 104 L112 108 L106 98 L98 103 Z" fill="#e11d48" />
+        </svg>
+      );
+    case "galaxy":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49.5" fill="none" stroke="#818cf8" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #6366f1)" }} />
+          <ellipse cx="60" cy="60" rx="57" ry="18" transform="rotate(-24 60 60)" fill="none" stroke="#c084fc" strokeWidth="1.8" strokeDasharray="36 12" />
+          <path d="M94 18 L96 23 L101 25 L96 27 L94 32 L92 27 L87 25 L92 23 Z" fill="#fef08a" />
+          <circle cx="24" cy="96" r="2.5" fill="#93c5fd" />
+          <circle cx="18" cy="30" r="2" fill="#f0abfc" />
+        </svg>
+      );
+    case "cat-ears":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#f472b6" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px #ec4899)" }} />
+          <polygon points="24,28 22,4 44,18" fill="#1f2937" stroke="#f472b6" strokeWidth="2.5" strokeLinejoin="round" />
+          <polygon points="27,24 26,10 39,18" fill="#f9a8d4" />
+          <polygon points="96,28 98,4 76,18" fill="#1f2937" stroke="#f472b6" strokeWidth="2.5" strokeLinejoin="round" />
+          <polygon points="93,24 94,10 81,18" fill="#f9a8d4" />
+        </svg>
+      );
+    case "lightning":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#facc15" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #eab308)" }} />
+          <polyline points="22,12 14,26 24,26 16,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
 function SocialIcon({ platform, url }: { platform?: string; url?: string }) {
   const key = `${platform ?? ""} ${url ?? ""}`.toLowerCase();
 
@@ -105,28 +252,78 @@ export default async function Home() {
   const c = await getContent();
   const t = c.theme ?? defaultContent.theme;
   const site = c.site ?? defaultContent.site;
-  const gradient = `linear-gradient(${t.gradientAngle ?? 120}deg, ${(t.gradient ?? defaultContent.theme.gradient).join(",")})`;
+
+  const gradColors =
+    Array.isArray(t.gradient) && t.gradient.length >= 2
+      ? t.gradient
+      : defaultContent.theme.gradient;
+  const gradient = `linear-gradient(${t.gradientAngle ?? 120}deg, ${gradColors.join(",")})`;
+  const primaryColor = getPrimaryThemeColor(gradColors, t.accent || "#38bdf8");
+
+  const brandColor = t.brandColor || primaryColor;
+  const eyebrowColor = t.eyebrowColor || primaryColor;
+  const roleColor = t.roleColor || primaryColor;
+  const avatarBorderColor = t.avatarBorderColor || primaryColor;
+  const cardBorderColor = t.cardBorderColor || `${primaryColor}44`;
+  const cardBg = t.cardBg || "rgba(14, 16, 22, 0.78)";
+  const dividerColor = t.dividerColor || `${primaryColor}33`;
+
   const members = c.members ?? [];
   const categories = [...(c.categories ?? [])].sort(
     (a: any, b: any) => (a.order ?? 0) - (b.order ?? 0)
   );
+
   return (
     <main
       className="shell"
       style={{
         background: `${
           site.backgroundUrl
-            ? `linear-gradient(#09030499,#090304dd),url(${site.backgroundUrl}) center/cover fixed,`
+            ? `linear-gradient(rgba(9,10,14,0.72),rgba(9,10,14,0.88)),url(${site.backgroundUrl}) center/cover fixed,`
             : ""
         }${
           t.glow
-            ? `radial-gradient(ellipse at 50% -10%, ${t.accent}44, transparent 48%),`
+            ? `radial-gradient(ellipse at 50% -10%, ${primaryColor}44, transparent 48%),`
             : ""
         }${t.background}`,
         color: t.text,
         fontFamily: `${t.font ?? "Prompt"}, sans-serif`,
       }}
     >
+      <style>{`
+        .topbar {
+          border-bottom-color: ${dividerColor} !important;
+          background: rgba(10, 11, 15, 0.75) !important;
+        }
+        .brand {
+          color: ${brandColor} !important;
+        }
+        .eyebrow {
+          color: ${eyebrowColor} !important;
+        }
+        .category-head {
+          border-bottom-color: ${dividerColor} !important;
+        }
+        .member {
+          background: ${cardBg} !important;
+          border-color: ${cardBorderColor} !important;
+        }
+        .member .avatar {
+          border-color: ${avatarBorderColor} !important;
+        }
+        .member .role {
+          color: ${roleColor} !important;
+        }
+        .footer {
+          border-top-color: ${dividerColor} !important;
+        }
+        .musicbar a {
+          border-color: ${cardBorderColor} !important;
+          background: ${cardBg} !important;
+          color: ${t.text} !important;
+        }
+      `}</style>
+
       <header className="topbar">
         <a className="brand" href="/">
           {site.name}
@@ -135,6 +332,7 @@ export default async function Home() {
           OFFICIAL DIRECTORY
         </span>
       </header>
+
       <section className="hero">
         {site.bannerUrl ? (
           <img className="banner" src={site.bannerUrl} alt="Site banner" />
@@ -149,7 +347,7 @@ export default async function Home() {
               objectFit: "cover",
               borderRadius: 18,
               marginBottom: 14,
-              border: `1px solid ${t.accent}`,
+              border: `1px solid ${avatarBorderColor}`,
             }}
           />
         ) : null}
@@ -166,6 +364,7 @@ export default async function Home() {
         </h1>
         <p>{site.welcomeText}</p>
       </section>
+
       <div className="sections">
         {categories.map((cat: any) => (
           <section className="category" key={cat.id}>
@@ -206,7 +405,7 @@ export default async function Home() {
                         className="avatar"
                         src={
                           m.avatarUrl ||
-                          "https://placehold.co/200x200/21090e/ffffff?text=R"
+                          "https://placehold.co/200x200/14161e/ffffff?text=R"
                         }
                         alt={m.name}
                         style={{
@@ -225,14 +424,31 @@ export default async function Home() {
                             position: "absolute",
                             top: "50%",
                             left: "50%",
-                            width: "124%",
-                            height: "124%",
+                            width: "126%",
+                            height: "126%",
                             transform: "translate(-50%, -50%)",
                             objectFit: "contain",
                             pointerEvents: "none",
                             zIndex: 2,
                           }}
                         />
+                      ) : m.avatarDecorationPreset &&
+                        m.avatarDecorationPreset !== "none" ? (
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            position: "absolute",
+                            top: "50%",
+                            left: "50%",
+                            width: "126%",
+                            height: "126%",
+                            transform: "translate(-50%, -50%)",
+                            pointerEvents: "none",
+                            zIndex: 2,
+                          }}
+                        >
+                          <DiscordDecoration preset={m.avatarDecorationPreset} />
+                        </div>
                       ) : null}
                     </div>
                     <h3>{m.name}</h3>
@@ -277,6 +493,7 @@ export default async function Home() {
           </section>
         ))}
       </div>
+
       {c.music?.enabled && c.music.youtubeUrl ? (
         <div className="musicbar">
           <a href={c.music.youtubeUrl} target="_blank" rel="noreferrer">
@@ -284,6 +501,7 @@ export default async function Home() {
           </a>
         </div>
       ) : null}
+
       <footer className="footer">{site.footerText}</footer>
     </main>
   );
