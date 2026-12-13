@@ -568,6 +568,8 @@ export default function AdminPanel() {
       discordId: "",
       nameFont: "",
       nameColor: "",
+      nameColor2: "",
+      nameThemeGradient: false,
       socials: [],
     });
   }
