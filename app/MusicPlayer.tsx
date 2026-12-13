@@ -188,7 +188,6 @@ export default function MusicPlayer({
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => {
-          // loop handles replay automatically
           setPlaying(false);
         }}
         onError={() => {
