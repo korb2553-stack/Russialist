@@ -2,6 +2,7 @@ import MusicPlayer from "@/app/MusicPlayer";
 import { unstable_noStore as noStore } from "next/cache";
 import { defaultContent } from "@/lib/default-content";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { FONTS_URL, nameStyle } from "@/lib/fonts";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -30,6 +31,7 @@ function socialBg(platform: string | undefined, url: string | undefined, fallbac
     return "linear-gradient(45deg,#f09433 0%,#e6683c 25%,#dc2743 50%,#cc2366 75%,#bc1888 100%)";
   if (key.includes("facebook") || /\bfb\b/.test(key)) return "#1877F2";
   if (key.includes("discord")) return "#5865F2";
+  if (key.includes("roblox")) return "#E2231A";
   if (key.includes("tiktok")) return "#000000";
   if (key.includes("youtube") || key.includes("youtu.be")) return "#FF0000";
   if (key.includes("twitch")) return "#9146FF";
@@ -197,6 +199,14 @@ function SocialIcon({ platform, url }: { platform?: string; url?: string }) {
     );
   }
 
+  if (key.includes("roblox")) {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M18.926 23.998 0 18.892 5.075.002 24 5.108ZM15.348 10.09l-5.282-1.453-1.414 5.273 5.282 1.453z" />
+      </svg>
+    );
+  }
+
   if (key.includes("tiktok")) {
     return (
       <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
@@ -307,6 +317,7 @@ export default async function Home() {
       }}
     >
       <style>{`
+        @import url("${FONTS_URL}");
         .topbar {
           border-bottom-color: ${dividerColor} !important;
           background: rgba(10, 11, 15, 0.75) !important;
@@ -467,16 +478,7 @@ export default async function Home() {
                         </div>
                       ) : null}
                     </div>
-                    <h3
-                      style={{
-                        ...(m.nameFont
-                          ? { fontFamily: `${m.nameFont}, sans-serif` }
-                          : {}),
-                        ...(m.nameColor ? { color: m.nameColor } : {}),
-                      }}
-                    >
-                      {m.name}
-                    </h3>
+                    <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
                     <div className="role">{m.title || cat.name}</div>
                     {c.display?.showDiscordId && m.discordId ? (
                       <div
