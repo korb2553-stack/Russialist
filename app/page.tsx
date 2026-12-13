@@ -124,14 +124,47 @@ export default async function Home() {
                 .filter((m: any) => m.categoryId === cat.id)
                 .map((m: any) => (
                   <article className="member" key={m.id}>
-                    <img
-                      className="avatar"
-                      src={
-                        m.avatarUrl ||
-                        "https://placehold.co/200x200/21090e/ffffff?text=R"
-                      }
-                      alt={m.name}
-                    />
+                    <div
+                      style={{
+                        position: "relative",
+                        width: 92,
+                        height: 92,
+                        margin: "0 auto 12px",
+                      }}
+                    >
+                      <img
+                        className="avatar"
+                        src={
+                          m.avatarUrl ||
+                          "https://placehold.co/200x200/21090e/ffffff?text=R"
+                        }
+                        alt={m.name}
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          margin: 0,
+                          display: "block",
+                        }}
+                      />
+                      {m.avatarDecorationUrl ? (
+                        <img
+                          src={m.avatarDecorationUrl}
+                          alt=""
+                          aria-hidden="true"
+                          style={{
+                            position: "absolute",
+                            top: "50%",
+                            left: "50%",
+                            width: "124%",
+                            height: "124%",
+                            transform: "translate(-50%, -50%)",
+                            objectFit: "contain",
+                            pointerEvents: "none",
+                            zIndex: 2,
+                          }}
+                        />
+                      ) : null}
+                    </div>
                     <h3>{m.name}</h3>
                     <div className="role">{m.title || cat.name}</div>
                     {c.display?.showDiscordId && m.discordId ? (
