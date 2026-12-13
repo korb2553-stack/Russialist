@@ -1,3 +1,4 @@
+import MusicPlayer from "@/app/MusicPlayer";
 import { unstable_noStore as noStore } from "next/cache";
 import { defaultContent } from "@/lib/default-content";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -263,8 +264,11 @@ export default async function Home() {
   const brandColor = t.brandColor || primaryColor;
   const eyebrowColor = t.eyebrowColor || primaryColor;
   const roleColor = t.roleColor || primaryColor;
-  const avatarBorderColor = t.avatarBorderColor || primaryColor;
-  const cardBorderColor = t.cardBorderColor || `${primaryColor}44`;
+  const avatarBorderColor =
+  t.avatarBorderColor || "#34343a";
+
+const cardBorderColor =
+  t.cardBorderColor || "#34343a";
   const cardBg = t.cardBg || "rgba(14, 16, 22, 0.78)";
   const dividerColor = t.dividerColor || `${primaryColor}33`;
 
@@ -491,15 +495,15 @@ export default async function Home() {
                 ))}
             </div>
           </section>
-        ))}
-      </div>
-
-      {c.music?.enabled && c.music.youtubeUrl ? (
-        <div className="musicbar">
-          <a href={c.music.youtubeUrl} target="_blank" rel="noreferrer">
-            ♫ {c.music.title || "RUSSIA MUSIC"} · เปิดเพลงบน YouTube ↗
-          </a>
-        </div>
+        <MusicPlayer
+  music={c.music}
+  gradient={gradient}
+  primaryColor={primaryColor}
+  cardBg={cardBg}
+  cardBorderColor={cardBorderColor}
+  textColor={t.text}
+  mutedColor={t.muted || "#aa999b"}
+/>
       ) : null}
 
       <footer className="footer">{site.footerText}</footer>
