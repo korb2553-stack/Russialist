@@ -24,6 +24,20 @@ function getPrimaryThemeColor(colors: string[], fallback = "#38bdf8"): string {
   );
 }
 
+function socialBg(platform: string | undefined, url: string | undefined, fallback: string): string {
+  const key = `${platform ?? ""} ${url ?? ""}`.toLowerCase();
+  if (key.includes("instagram") || /\big\b/.test(key))
+    return "linear-gradient(45deg,#f09433 0%,#e6683c 25%,#dc2743 50%,#cc2366 75%,#bc1888 100%)";
+  if (key.includes("facebook") || /\bfb\b/.test(key)) return "#1877F2";
+  if (key.includes("discord")) return "#5865F2";
+  if (key.includes("tiktok")) return "#000000";
+  if (key.includes("youtube") || key.includes("youtu.be")) return "#FF0000";
+  if (key.includes("twitch")) return "#9146FF";
+  if (key.includes("twitter") || key.includes("x.com") || /\bx\b/.test(key))
+    return "#000000";
+  return fallback;
+}
+
 function DiscordDecoration({ preset }: { preset?: string }) {
   switch (preset) {
     case "nitro-neon":
@@ -268,6 +282,7 @@ export default async function Home() {
   const cardBorderColor = t.cardBorderColor || "#34343a";
   const cardBg = t.cardBg || "rgba(14, 16, 22, 0.78)";
   const dividerColor = t.dividerColor || `${primaryColor}33`;
+  const useBrandColors = c.display?.socialBrandColors !== false;
 
   const members = c.members ?? [];
   const categories = [...(c.categories ?? [])].sort(
@@ -452,7 +467,16 @@ export default async function Home() {
                         </div>
                       ) : null}
                     </div>
-                    <h3>{m.name}</h3>
+                    <h3
+                      style={{
+                        ...(m.nameFont
+                          ? { fontFamily: `${m.nameFont}, sans-serif` }
+                          : {}),
+                        ...(m.nameColor ? { color: m.nameColor } : {}),
+                      }}
+                    >
+                      {m.name}
+                    </h3>
                     <div className="role">{m.title || cat.name}</div>
                     {c.display?.showDiscordId && m.discordId ? (
                       <div
@@ -473,7 +497,10 @@ export default async function Home() {
                             title={s.platform}
                             aria-label={s.platform}
                             style={{
-                              background: gradient,
+                              background: useBrandColors
+                                ? socialBg(s.platform, s.url, gradient)
+                                : gradient,
+                              border: "1px solid rgba(255,255,255,0.18)",
                               width: 36,
                               height: 36,
                               borderRadius: "50%",
