@@ -6,6 +6,23 @@ type AnyObj = Record<string, any>;
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
+function hexBrightness(hex: string): number {
+  const clean = (hex || "").replace("#", "");
+  if (clean.length !== 6) return 128;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+function getPrimaryThemeColor(colors: string[], fallback = "#38bdf8"): string {
+  if (!Array.isArray(colors) || colors.length === 0) return fallback;
+  return (
+    [...colors].sort((a, b) => hexBrightness(b) - hexBrightness(a))[0] ||
+    fallback
+  );
+}
+
 function mergeContent(raw: AnyObj): AnyObj {
   const d = clone(defaultContent);
   return {
@@ -69,6 +86,151 @@ const SMOOTH_GRADIENTS: [string, string][] = [
   ["#89253E", "#3A6186"],
   ["#E8CBC0", "#636FA4"],
 ];
+
+const DISCORD_DECORATIONS = [
+  { id: "none", label: "ไม่มีกรอบ" },
+  { id: "nitro-neon", label: "Nitro Neon" },
+  { id: "cyber-glitch", label: "Cyber Glitch" },
+  { id: "golden-crown", label: "Golden Crown" },
+  { id: "sakura", label: "Sakura" },
+  { id: "dragon-fire", label: "Dragon Fire" },
+  { id: "frost-ice", label: "Frost Ice" },
+  { id: "angel-halo", label: "Angel Halo" },
+  { id: "devil-horns", label: "Devil Horns" },
+  { id: "galaxy", label: "Galaxy" },
+  { id: "cat-ears", label: "Cat Ears" },
+  { id: "lightning", label: "Lightning" },
+];
+
+function DiscordDecoration({ preset }: { preset?: string }) {
+  switch (preset) {
+    case "nitro-neon":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="51" fill="none" stroke="#38bdf8" strokeWidth="3.5" strokeDasharray="42 14 12 14" style={{ filter: "drop-shadow(0 0 6px #38bdf8)" }} />
+          <circle cx="60" cy="60" r="46.5" fill="none" stroke="#c084fc" strokeWidth="2" strokeDasharray="24 18" style={{ filter: "drop-shadow(0 0 5px #c084fc)" }} />
+          <circle cx="22" cy="26" r="3.5" fill="#7dd3fc" />
+          <circle cx="98" cy="94" r="3.5" fill="#e879f9" />
+          <circle cx="96" cy="24" r="2.5" fill="#ffffff" />
+        </svg>
+      );
+    case "cyber-glitch":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="50" fill="none" stroke="#00f5d4" strokeWidth="3" strokeDasharray="30 8 6 8" style={{ filter: "drop-shadow(0 0 5px #00f5d4)" }} />
+          <circle cx="62" cy="59" r="50" fill="none" stroke="#ff007f" strokeWidth="2" strokeDasharray="18 22" opacity="0.85" />
+          <path d="M12 60 H22 M98 60 H108 M60 12 V22 M60 98 V108" stroke="#00f5d4" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+    case "golden-crown":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#fbbf24" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px rgba(251,191,36,0.8))" }} />
+          <circle cx="60" cy="60" r="53" fill="none" stroke="#fde68a" strokeWidth="1.2" strokeDasharray="4 6" />
+          <path d="M36 18 L43 5 L53 14 L60 2 L67 14 L77 5 L84 18 Z" fill="#fbbf24" stroke="#fef08a" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="60" cy="11" r="2.2" fill="#ef4444" />
+          <circle cx="47" cy="13" r="1.8" fill="#38bdf8" />
+          <circle cx="73" cy="13" r="1.8" fill="#38bdf8" />
+        </svg>
+      );
+    case "sakura":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#f9a8d4" strokeWidth="2.8" style={{ filter: "drop-shadow(0 0 6px #f472b6)" }} />
+          {[
+            [24, 24],
+            [96, 28],
+            [22, 92],
+            [94, 94],
+          ].map(([cx, cy], idx) => (
+            <g key={idx} transform={`translate(${cx},${cy})`}>
+              <circle cx="0" cy="-5" r="4.2" fill="#fbcfe8" />
+              <circle cx="4.8" cy="-1.5" r="4.2" fill="#f9a8d4" />
+              <circle cx="3" cy="4" r="4.2" fill="#fbcfe8" />
+              <circle cx="-3" cy="4" r="4.2" fill="#f9a8d4" />
+              <circle cx="-4.8" cy="-1.5" r="4.2" fill="#fbcfe8" />
+              <circle cx="0" cy="0" r="2.2" fill="#be185d" />
+            </g>
+          ))}
+        </svg>
+      );
+    case "dragon-fire":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#f97316" strokeWidth="3.5" style={{ filter: "drop-shadow(0 0 8px #ef4444)" }} />
+          <path d="M22 42 C10 30, 18 14, 30 22 C24 30, 28 36, 22 42 Z" fill="#fb923c" />
+          <path d="M98 42 C110 30, 102 14, 90 22 C96 30, 92 36, 98 42 Z" fill="#fb923c" />
+          <path d="M20 82 C8 94, 18 110, 32 100 C24 94, 26 88, 20 82 Z" fill="#ef4444" />
+          <path d="M100 82 C112 94, 102 110, 88 100 C96 94, 94 88, 100 82 Z" fill="#ef4444" />
+          <path d="M52 10 C56 0, 64 0, 68 10 C62 8, 58 8, 52 10 Z" fill="#fde047" />
+        </svg>
+      );
+    case "frost-ice":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#7dd3fc" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #38bdf8)" }} />
+          <polygon points="60,2 65,13 55,13" fill="#e0f2fe" />
+          <polygon points="60,118 65,107 55,107" fill="#e0f2fe" />
+          <polygon points="2,60 13,55 13,65" fill="#bae6fd" />
+          <polygon points="118,60 107,55 107,65" fill="#bae6fd" />
+          <polygon points="20,20 30,24 24,30" fill="#7dd3fc" />
+          <polygon points="100,20 90,24 96,30" fill="#7dd3fc" />
+          <polygon points="20,100 30,96 24,90" fill="#7dd3fc" />
+          <polygon points="100,100 90,96 96,90" fill="#7dd3fc" />
+        </svg>
+      );
+    case "angel-halo":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="48.5" fill="none" stroke="#fef08a" strokeWidth="2.2" opacity="0.85" />
+          <ellipse cx="60" cy="8" rx="24" ry="5.5" fill="none" stroke="#fde047" strokeWidth="3.5" style={{ filter: "drop-shadow(0 0 6px #fef08a)" }} />
+          <path d="M12 56 C0 46, 2 34, 14 42 C6 48, 8 54, 12 56 Z" fill="#fef9c3" />
+          <path d="M108 56 C120 46, 118 34, 106 42 C114 48, 112 54, 108 56 Z" fill="#fef9c3" />
+        </svg>
+      );
+    case "devil-horns":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#e11d48" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px #be123c)" }} />
+          <path d="M30 24 C18 14, 20 2, 32 6 C28 12, 33 17, 38 20 Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1" />
+          <path d="M90 24 C102 14, 100 2, 88 6 C92 12, 87 17, 82 20 Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1" />
+          <path d="M84 102 Q98 114 108 104 L112 108 L106 98 L98 103 Z" fill="#e11d48" />
+        </svg>
+      );
+    case "galaxy":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49.5" fill="none" stroke="#818cf8" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #6366f1)" }} />
+          <ellipse cx="60" cy="60" rx="57" ry="18" transform="rotate(-24 60 60)" fill="none" stroke="#c084fc" strokeWidth="1.8" strokeDasharray="36 12" />
+          <path d="M94 18 L96 23 L101 25 L96 27 L94 32 L92 27 L87 25 L92 23 Z" fill="#fef08a" />
+          <circle cx="24" cy="96" r="2.5" fill="#93c5fd" />
+          <circle cx="18" cy="30" r="2" fill="#f0abfc" />
+        </svg>
+      );
+    case "cat-ears":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#f472b6" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px #ec4899)" }} />
+          <polygon points="24,28 22,4 44,18" fill="#1f2937" stroke="#f472b6" strokeWidth="2.5" strokeLinejoin="round" />
+          <polygon points="27,24 26,10 39,18" fill="#f9a8d4" />
+          <polygon points="96,28 98,4 76,18" fill="#1f2937" stroke="#f472b6" strokeWidth="2.5" strokeLinejoin="round" />
+          <polygon points="93,24 94,10 81,18" fill="#f9a8d4" />
+        </svg>
+      );
+    case "lightning":
+      return (
+        <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+          <circle cx="60" cy="60" r="49" fill="none" stroke="#facc15" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #eab308)" }} />
+          <polyline points="22,12 14,26 24,26 16,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
 
 function SocialIcon({ platform, url }: { platform?: string; url?: string }) {
   const key = `${platform ?? ""} ${url ?? ""}`.toLowerCase();
@@ -273,7 +435,17 @@ export default function AdminPanel() {
       const r = await fetch("/api/admin/upload", { method: "POST", body: fd });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "อัปโหลดไม่สำเร็จ");
-      setMemberForm((m: any) => (m ? { ...m, [key]: d.url } : m));
+      setMemberForm((m: any) =>
+        m
+          ? {
+              ...m,
+              [key]: d.url,
+              ...(key === "avatarDecorationUrl"
+                ? { avatarDecorationPreset: "none" }
+                : {}),
+            }
+          : m
+      );
     } catch (e: any) {
       setMessage(e.message);
     } finally {
@@ -301,16 +473,16 @@ export default function AdminPanel() {
     );
   }
 
-  function color(label: string, path: string) {
+  function color(label: string, path: string, fallback = "#38bdf8") {
     const value =
-      path.split(".").reduce((o: any, k) => o?.[k], data) ?? "#000000";
+      path.split(".").reduce((o: any, k) => o?.[k], data) || fallback;
     return (
       <label className="field color-field">
         <span>{label}</span>
         <div>
           <input
             type="color"
-            value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"}
+            value={/^#[0-9a-f]{6}$/i.test(value) ? value : fallback}
             onChange={(e) => update(path, e.target.value)}
           />
           <input value={value} onChange={(e) => update(path, e.target.value)} />
@@ -368,6 +540,7 @@ export default function AdminPanel() {
       title: "",
       avatarUrl: "",
       avatarDecorationUrl: "",
+      avatarDecorationPreset: "none",
       discordId: "",
       socials: [],
     });
@@ -397,7 +570,15 @@ export default function AdminPanel() {
     }));
   }
 
-  const activeGradient = `linear-gradient(${data.theme?.gradientAngle ?? 120}deg, ${(data.theme?.gradient ?? defaultContent.theme.gradient).join(",")})`;
+  const gradColors =
+    Array.isArray(data.theme?.gradient) && data.theme.gradient.length >= 2
+      ? data.theme.gradient
+      : defaultContent.theme.gradient;
+  const activeGradient = `linear-gradient(${data.theme?.gradientAngle ?? 120}deg, ${gradColors.join(",")})`;
+  const primaryColor = getPrimaryThemeColor(
+    gradColors,
+    data.theme?.accent || "#38bdf8"
+  );
 
   if (!logged)
     return (
@@ -491,8 +672,8 @@ export default function AdminPanel() {
 
               {tab === "site" && (
                 <div className="form-grid">
-                  {field("ชื่อเว็บไซต์", "site.name")}
-                  {field("ข้อความ Tagline", "site.tagline")}
+                  {field("ชื่อเว็บไซต์ (มุมซ้ายบน)", "site.name")}
+                  {field("ข้อความ Tagline (ด้านบนหัวข้อ)", "site.tagline")}
                   {field("หัวข้อหลัก", "site.welcomeTitle")}
                   {field("คำอธิบายหน้าแรก", "site.welcomeText")}
                   <div className="full">
@@ -545,13 +726,30 @@ export default function AdminPanel() {
                                 position: "absolute",
                                 top: "50%",
                                 left: "50%",
-                                width: "124%",
-                                height: "124%",
+                                width: "126%",
+                                height: "126%",
                                 transform: "translate(-50%, -50%)",
                                 objectFit: "contain",
                                 pointerEvents: "none",
                               }}
                             />
+                          ) : m.avatarDecorationPreset &&
+                            m.avatarDecorationPreset !== "none" ? (
+                            <div
+                              style={{
+                                position: "absolute",
+                                top: "50%",
+                                left: "50%",
+                                width: "126%",
+                                height: "126%",
+                                transform: "translate(-50%, -50%)",
+                                pointerEvents: "none",
+                              }}
+                            >
+                              <DiscordDecoration
+                                preset={m.avatarDecorationPreset}
+                              />
+                            </div>
                           ) : null}
                         </div>
                         <div className="member-info">
@@ -685,20 +883,22 @@ export default function AdminPanel() {
 
               {tab === "theme" && (
                 <>
-                  <div style={{ marginBottom: 20 }}>
+                  <div style={{ marginBottom: 22 }}>
                     <div
                       style={{
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
                         marginBottom: 10,
+                        flexWrap: "wrap",
+                        gap: 6,
                       }}
                     >
                       <h3 style={{ margin: 0 }}>
                         เลือกชุดสี Smooth Gradients (20 แบบ)
                       </h3>
                       <span style={{ fontSize: 12, color: "#aa999b" }}>
-                        แตะเพื่อเปลี่ยนสีทันที
+                        แตะเพื่อเปลี่ยนสีทั้งตัวอักษรและกรอบทันที
                       </span>
                     </div>
                     <div
@@ -720,10 +920,18 @@ export default function AdminPanel() {
                             key={idx}
                             type="button"
                             onClick={() => {
+                              const bright = getPrimaryThemeColor([c1, c2], c2);
                               setData((old: any) => {
                                 const n = clone(old);
                                 n.theme.gradient = [c1, c2];
-                                n.theme.accent = c2;
+                                n.theme.accent = bright;
+                                n.theme.brandColor = bright;
+                                n.theme.eyebrowColor = bright;
+                                n.theme.roleColor = bright;
+                                n.theme.avatarBorderColor = bright;
+                                n.theme.cardBorderColor = `${bright}55`;
+                                n.theme.dividerColor = `${bright}33`;
+                                n.theme.cardBg = "#0e1016";
                                 return n;
                               });
                               setMessage(
@@ -731,7 +939,7 @@ export default function AdminPanel() {
                               );
                             }}
                             style={{
-                              background: "#120608",
+                              background: "#12131a",
                               border: isSelected
                                 ? "2px solid #ffffff"
                                 : "1px solid rgba(255,255,255,0.14)",
@@ -740,7 +948,6 @@ export default function AdminPanel() {
                               cursor: "pointer",
                               textAlign: "left",
                               color: "#fff",
-                              transition: "transform 0.15s ease",
                             }}
                           >
                             <div
@@ -802,12 +1009,53 @@ export default function AdminPanel() {
                     </div>
                   </div>
 
+                  <h3 style={{ marginBottom: 10 }}>
+                    ปรับสีชื่อและกรอบแต่ละจุด (แก้สีแดงเดิมได้ทั้งหมด)
+                  </h3>
+                  <div className="form-grid" style={{ marginBottom: 18 }}>
+                    {color(
+                      "สีชื่อเว็บมุมซ้ายบน (RUSSIA LIST)",
+                      "theme.brandColor",
+                      primaryColor
+                    )}
+                    {color(
+                      "สีข้อความด้านบน (Tagline)",
+                      "theme.eyebrowColor",
+                      primaryColor
+                    )}
+                    {color(
+                      "สีชื่อยศในการ์ด (Owner / Admin)",
+                      "theme.roleColor",
+                      primaryColor
+                    )}
+                    {color(
+                      "สีกรอบวงกลมรอบรูปโปรไฟล์",
+                      "theme.avatarBorderColor",
+                      primaryColor
+                    )}
+                    {color(
+                      "สีกรอบการ์ดสมาชิก",
+                      "theme.cardBorderColor",
+                      primaryColor
+                    )}
+                    {color(
+                      "สีพื้นหลังการ์ดสมาชิก",
+                      "theme.cardBg",
+                      "#0e1016"
+                    )}
+                    {color(
+                      "สีเส้นคั่นหมวดหมู่",
+                      "theme.dividerColor",
+                      primaryColor
+                    )}
+                    {color("สีหลัก / แสงเรือง (Accent)", "theme.accent", primaryColor)}
+                  </div>
+
+                  <h3 style={{ marginBottom: 10 }}>สีพื้นหลังและฟอนต์</h3>
                   <div className="form-grid">
-                    {color("สีพื้นหลัง", "theme.background")}
-                    {color("สีพื้นผิวการ์ด", "theme.surface")}
-                    {color("สีตัวอักษร", "theme.text")}
-                    {color("สีข้อความรอง", "theme.muted")}
-                    {color("สีหลัก / Accent", "theme.accent")}
+                    {color("สีพื้นหลังเว็บ", "theme.background", "#090a0f")}
+                    {color("สีตัวอักษรหลัก", "theme.text", "#ffffff")}
+                    {color("สีข้อความรอง", "theme.muted", "#9ca3af")}
                     <label className="field">
                       <span>องศา Gradient</span>
                       <input
@@ -889,7 +1137,7 @@ export default function AdminPanel() {
                       onClick={() =>
                         update("theme.gradient", [
                           ...data.theme.gradient,
-                          "#e32636",
+                          "#38bdf8",
                         ])
                       }
                     >
@@ -1072,7 +1320,7 @@ export default function AdminPanel() {
                   flexDirection: "column",
                   alignItems: "center",
                   marginBottom: 16,
-                  padding: "14px 10px",
+                  padding: "16px 10px",
                   borderRadius: 14,
                   background: "rgba(255,255,255,0.03)",
                   border: "1px solid rgba(255,255,255,0.08)",
@@ -1089,7 +1337,7 @@ export default function AdminPanel() {
                   <img
                     src={
                       memberForm.avatarUrl ||
-                      "https://placehold.co/200x200/21090e/ffffff?text=R"
+                      "https://placehold.co/200x200/14161e/ffffff?text=R"
                     }
                     alt="Avatar preview"
                     style={{
@@ -1098,6 +1346,9 @@ export default function AdminPanel() {
                       borderRadius: "50%",
                       objectFit: "cover",
                       display: "block",
+                      border: `2px solid ${
+                        data.theme?.avatarBorderColor || primaryColor
+                      }`,
                     }}
                   />
                   {memberForm.avatarDecorationUrl ? (
@@ -1108,17 +1359,34 @@ export default function AdminPanel() {
                         position: "absolute",
                         top: "50%",
                         left: "50%",
-                        width: "124%",
-                        height: "124%",
+                        width: "126%",
+                        height: "126%",
                         transform: "translate(-50%, -50%)",
                         objectFit: "contain",
                         pointerEvents: "none",
                       }}
                     />
+                  ) : memberForm.avatarDecorationPreset &&
+                    memberForm.avatarDecorationPreset !== "none" ? (
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: "50%",
+                        left: "50%",
+                        width: "126%",
+                        height: "126%",
+                        transform: "translate(-50%, -50%)",
+                        pointerEvents: "none",
+                      }}
+                    >
+                      <DiscordDecoration
+                        preset={memberForm.avatarDecorationPreset}
+                      />
+                    </div>
                   ) : null}
                 </div>
                 <small style={{ color: "#aa999b", fontSize: 11 }}>
-                  ตัวอย่างรูปโปรไฟล์และกรอบตกแต่ง
+                  ตัวอย่างรูปโปรไฟล์และกรอบตกแต่งสไตล์ Discord
                 </small>
               </div>
 
@@ -1186,6 +1454,90 @@ export default function AdminPanel() {
                 </label>
 
                 <div className="field full">
+                  <span style={{ marginBottom: 8, display: "block" }}>
+                    เลือกกรอบสไตล์ Discord สำเร็จรูป (แตะเลือกได้ทันที)
+                  </span>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fill, minmax(84px, 1fr))",
+                      gap: 8,
+                      marginBottom: 12,
+                    }}
+                  >
+                    {DISCORD_DECORATIONS.map((dec) => {
+                      const active =
+                        !memberForm.avatarDecorationUrl &&
+                        (memberForm.avatarDecorationPreset || "none") ===
+                          dec.id;
+                      return (
+                        <button
+                          key={dec.id}
+                          type="button"
+                          onClick={() =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              avatarDecorationPreset: dec.id,
+                              avatarDecorationUrl: "",
+                            }))
+                          }
+                          style={{
+                            background: active
+                              ? "rgba(56, 189, 248, 0.16)"
+                              : "#12131a",
+                            border: active
+                              ? "2px solid #38bdf8"
+                              : "1px solid rgba(255,255,255,0.12)",
+                            borderRadius: 12,
+                            padding: "8px 4px",
+                            cursor: "pointer",
+                            color: "#fff",
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "center",
+                            gap: 6,
+                          }}
+                        >
+                          <div
+                            style={{
+                              position: "relative",
+                              width: 42,
+                              height: 42,
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                borderRadius: "50%",
+                                background: "#232634",
+                              }}
+                            />
+                            {dec.id !== "none" ? (
+                              <div
+                                style={{
+                                  position: "absolute",
+                                  top: "50%",
+                                  left: "50%",
+                                  width: "126%",
+                                  height: "126%",
+                                  transform: "translate(-50%, -50%)",
+                                  pointerEvents: "none",
+                                }}
+                              >
+                                <DiscordDecoration preset={dec.id} />
+                              </div>
+                            ) : null}
+                          </div>
+                          <span style={{ fontSize: 10, lineHeight: 1.2 }}>
+                            {dec.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <div
                     style={{
                       display: "flex",
@@ -1196,14 +1548,14 @@ export default function AdminPanel() {
                       marginBottom: 6,
                     }}
                   >
-                    <span>กรอบรูปโปรไฟล์ (Avatar Decoration URL)</span>
+                    <span>หรือใส่ลิงก์ / อัปโหลดกรอบรูปเอง</span>
                     <a
                       href="https://avatardecoration.com/"
                       target="_blank"
                       rel="noreferrer"
                       style={{
                         fontSize: 12,
-                        color: "#ff7a8a",
+                        color: "#38bdf8",
                         textDecoration: "underline",
                       }}
                     >
@@ -1212,11 +1564,14 @@ export default function AdminPanel() {
                   </div>
                   <input
                     value={memberForm.avatarDecorationUrl || ""}
-                    placeholder="วางลิงก์รูปกรอบตกแต่งจาก avatardecoration.com"
+                    placeholder="วางลิงก์ไฟล์กรอบรูป (.png / .gif / .webp)"
                     onChange={(e) =>
                       setMemberForm((m: any) => ({
                         ...m,
                         avatarDecorationUrl: e.target.value,
+                        avatarDecorationPreset: e.target.value
+                          ? "none"
+                          : m.avatarDecorationPreset,
                       }))
                     }
                   />
@@ -1231,7 +1586,7 @@ export default function AdminPanel() {
                     <label className="upload-btn" style={{ margin: 0 }}>
                       {uploading === "member.avatarDecorationUrl"
                         ? "กำลังอัปโหลด..."
-                        : "หรืออัปโหลดไฟล์กรอบรูป"}
+                        : "อัปโหลดไฟล์กรอบรูป"}
                       <input
                         hidden
                         type="file"
@@ -1243,7 +1598,9 @@ export default function AdminPanel() {
                         }}
                       />
                     </label>
-                    {memberForm.avatarDecorationUrl ? (
+                    {memberForm.avatarDecorationUrl ||
+                    (memberForm.avatarDecorationPreset &&
+                      memberForm.avatarDecorationPreset !== "none") ? (
                       <button
                         type="button"
                         className="btn danger"
@@ -1251,24 +1608,14 @@ export default function AdminPanel() {
                           setMemberForm((m: any) => ({
                             ...m,
                             avatarDecorationUrl: "",
+                            avatarDecorationPreset: "none",
                           }))
                         }
                       >
-                        ลบกรอบรูป
+                        เอากรอบรูปออก
                       </button>
                     ) : null}
                   </div>
-                  <small
-                    style={{
-                      color: "#aa999b",
-                      fontSize: 11,
-                      marginTop: 4,
-                      display: "block",
-                    }}
-                  >
-                    วิธีใช้: กดเปิด avatardecoration.com → กดค้าง/คลิกขวาที่กรอบที่ชอบ →
-                    เลือก “คัดลอกลิงก์รูปภาพ (Copy Image Address)” แล้วนำมาวางในช่องนี้
-                  </small>
                 </div>
 
                 <label className="field full">
