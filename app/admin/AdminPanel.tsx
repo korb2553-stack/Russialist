@@ -20,6 +20,41 @@ type AnyObj = Record<string, any>;
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
+function makeSafeFileName(file: File): string {
+  const fromName = (file.name || "")
+    .split(".")
+    .pop()
+    ?.toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  const fromType = (file.type || "")
+    .split("/")
+    .pop()
+    ?.toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  const ext = fromName || (fromType === "jpeg" ? "jpg" : fromType) || "png";
+  return `asset-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+}
+
+async function readResponseJson(r: Response): Promise<AnyObj> {
+  if (r.status === 413) {
+    throw new Error(
+      "ไฟล์มีขนาดใหญ่เกินไป (รองรับสูงสุดประมาณ 4.5 MB) กรุณาย่อขนาดไฟล์หรือวางลิงก์ URL แทน"
+    );
+  }
+  const text = await r.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    if (!r.ok) {
+      throw new Error(
+        `อัปโหลดไม่สำเร็จ (HTTP ${r.status}) กรุณาลองใหม่หรือวางลิงก์ URL แทน`
+      );
+    }
+    throw new Error("เซิร์ฟเวอร์ตอบกลับข้อมูลไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง");
+  }
+}
+
 function hexBrightness(hex: string): number {
   const clean = (hex || "").replace("#", "");
   if (clean.length !== 6) return 128;
@@ -357,7 +392,7 @@ export default function AdminPanel() {
     try {
       const r = await fetch("/api/admin/content", { cache: "no-store" });
       if (r.ok) {
-        const d = await r.json();
+        const d = await readResponseJson(r);
         const c = mergeContent(d.content ?? {});
         setData(c);
         setJson(JSON.stringify(c, null, 2));
@@ -365,7 +400,7 @@ export default function AdminPanel() {
       } else if (r.status === 401) {
         setLogged(false);
       } else {
-        const d = await r.json();
+        const d = await readResponseJson(r);
         setMessage(d.error || "โหลดข้อมูลไม่สำเร็จ");
       }
     } catch {
@@ -388,7 +423,7 @@ export default function AdminPanel() {
         body: JSON.stringify({ password }),
       });
       if (!r.ok) {
-        const d = await r.json();
+        const d = await readResponseJson(r);
         throw new Error(d.error || "รหัสผ่านไม่ถูกต้อง");
       }
       setPassword("");
@@ -412,7 +447,7 @@ export default function AdminPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(nextData),
       });
-      const d = await r.json();
+      const d = await readResponseJson(r);
       if (!r.ok) throw new Error(d.error || "บันทึกไม่สำเร็จ");
       const updated = { ...nextData, updatedAt: d.updatedAt };
       setData(updated);
@@ -439,9 +474,9 @@ export default function AdminPanel() {
     setMessage("");
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", file, makeSafeFileName(file));
       const r = await fetch("/api/admin/upload", { method: "POST", body: fd });
-      const d = await r.json();
+      const d = await readResponseJson(r);
       if (!r.ok) throw new Error(d.error || "อัปโหลดไม่สำเร็จ");
       update(path, d.url);
       setMessage(
@@ -451,7 +486,7 @@ export default function AdminPanel() {
           : "อัปโหลดรูปสำเร็จ อย่าลืมกดบันทึก"
       );
     } catch (e: any) {
-      setMessage(e.message);
+      setMessage(e.message || "อัปโหลดไม่สำเร็จ");
     } finally {
       setUploading("");
     }
@@ -465,9 +500,9 @@ export default function AdminPanel() {
     setMessage("");
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", file, makeSafeFileName(file));
       const r = await fetch("/api/admin/upload", { method: "POST", body: fd });
-      const d = await r.json();
+      const d = await readResponseJson(r);
       if (!r.ok) throw new Error(d.error || "อัปโหลดไม่สำเร็จ");
       setMemberForm((m: any) =>
         m
@@ -481,7 +516,7 @@ export default function AdminPanel() {
           : m
       );
     } catch (e: any) {
-      setMessage(e.message);
+      setMessage(e.message || "อัปโหลดไม่สำเร็จ");
     } finally {
       setUploading("");
     }
@@ -492,13 +527,13 @@ export default function AdminPanel() {
     setMessage("");
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", file, makeSafeFileName(file));
       const r = await fetch("/api/admin/upload", { method: "POST", body: fd });
-      const d = await r.json();
+      const d = await readResponseJson(r);
       if (!r.ok) throw new Error(d.error || "อัปโหลดรูปตราไม่สำเร็จ");
       setCustomBadgeUrl(d.url);
     } catch (e: any) {
-      setMessage(e.message);
+      setMessage(e.message || "อัปโหลดรูปตราไม่สำเร็จ");
     } finally {
       setUploading("");
     }
@@ -871,9 +906,6 @@ export default function AdminPanel() {
                                   display: "inline-flex",
                                   alignItems: "center",
                                   gap: 4,
-                                  padding: "2px 6px",
-                                  borderRadius: 999,
-                                  background: "rgba(255,255,255,0.06)",
                                 }}
                               >
                                 {m.badges.map((b: MemberBadge) => (
@@ -1301,7 +1333,7 @@ export default function AdminPanel() {
                   {uploadField("แบนเนอร์หน้าแรก", "site.bannerUrl")}
                   {uploadField("ภาพพื้นหลัง", "site.backgroundUrl")}
                   <p className="help">
-                    รองรับ PNG, JPG, WEBP และ GIF ขนาดไม่เกิน 8 MB ต่อไฟล์
+                    รองรับ PNG, JPG, WEBP และ GIF ขนาดไม่เกิน 4.5 MB ต่อไฟล์
                     ต้องสร้าง Storage bucket ตาม SQL ที่ให้ใน README ก่อนใช้อัปโหลด
                   </p>
                 </>
@@ -1323,7 +1355,7 @@ export default function AdminPanel() {
                   {field("ชื่อเพลง", "music.title", "RUSSIA MUSIC")}
 
                   <div className="field">
-                    <span>ไฟล์เพลง MP3 (ไม่เกิน 20 MB)</span>
+                    <span>ไฟล์เพลง MP3 (ไม่เกิน 4.5 MB)</span>
                     <input
                       value={data.music.mp3Url || ""}
                       placeholder="URL เพลงจะปรากฏหลังอัปโหลด"
@@ -1483,7 +1515,6 @@ export default function AdminPanel() {
                 </button>
               </div>
 
-              {/* กล่องตัวอย่างสด: รูป + กรอบ + ชื่อ + ตราสัญลักษณ์ (ใต้ชื่อ อยู่บนตำแหน่ง) + ตำแหน่ง */}
               <div
                 style={{
                   display: "flex",
@@ -1700,7 +1731,6 @@ export default function AdminPanel() {
                   ชื่อไล่สีตามธีมเว็บ (ทับสีด้านบน)
                 </label>
 
-                {/* ส่วนจัดการตราสัญลักษณ์ (Discord Badges & Custom Badges) */}
                 <div
                   className="field full"
                   style={{
@@ -1714,7 +1744,6 @@ export default function AdminPanel() {
                     🏅 ตราสัญลักษณ์ใต้ชื่อ (เลือกได้หลายตรา + สร้างตราเองได้)
                   </span>
 
-                  {/* ตรา Discord สำเร็จรูป (เฉพาะตัวตรา Badges) */}
                   <div
                     style={{
                       display: "grid",
@@ -1766,7 +1795,6 @@ export default function AdminPanel() {
                     })}
                   </div>
 
-                  {/* สร้างตรา Custom เอง */}
                   <div
                     style={{
                       padding: 10,
@@ -1852,7 +1880,6 @@ export default function AdminPanel() {
                     </div>
                   </div>
 
-                  {/* รายการตราที่เลือกไว้ของสมาชิกคนนี้ (แก้ชื่อ / สลับลำดับ / ลบ) */}
                   {(memberForm.badges || []).length > 0 && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                       <small style={{ color: "#aa999b" }}>
@@ -2097,15 +2124,16 @@ export default function AdminPanel() {
                   <input
                     value={memberForm.avatarDecorationUrl || ""}
                     placeholder="วางลิงก์ไฟล์กรอบรูป (.png / .gif / .webp)"
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
                       setMemberForm((m: any) => ({
                         ...m,
-                        avatarDecorationUrl: e.target.value,
-                        avatarDecorationPreset: e.target.value
+                        avatarDecorationUrl: val,
+                        avatarDecorationPreset: val
                           ? "none"
                           : m.avatarDecorationPreset,
-                      }))
-                    }
+                      }));
+                    }}
                   />
                   <div
                     style={{
@@ -2122,7 +2150,7 @@ export default function AdminPanel() {
                       <input
                         hidden
                         type="file"
-                        accept="image/png,image/webp,image/gif"
+                        accept="image/png,image/webp,image/gif,image/apng"
                         onChange={(e) => {
                           const f = e.target.files?.[0];
                           if (f) uploadMemberFile(f, "avatarDecorationUrl");
@@ -2242,6 +2270,8 @@ export default function AdminPanel() {
               <button className="btn secondary" onClick={addSocial}>
                 ＋ เพิ่ม Social Link
               </button>
+
+              {message && <p className="notice">{message}</p>}
 
               <div className="modal-actions">
                 <button className="btn" onClick={saveMember} disabled={busy}>
