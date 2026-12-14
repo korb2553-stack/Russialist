@@ -714,6 +714,7 @@ export default function AdminPanel() {
       statusText: "",
       statusIconUrl: "",
       statusColor: "#23A55A",
+      statusSize: 26,
       discordId: "",
       nameFont: "",
       nameColor: "",
@@ -963,7 +964,13 @@ export default function AdminPanel() {
                             statusIconUrl={m.statusIconUrl}
                             statusColor={m.statusColor}
                             cutoutColor={m.cardColor?.trim() || "#12131a"}
-                            size={15}
+                            size={Math.min(
+                              22,
+                              Math.max(
+                                14,
+                                Math.round((Number(m.statusSize) || 26) * 0.65)
+                              )
+                            )}
                           />
                         </div>
                         <div className="member-info">
@@ -1703,7 +1710,7 @@ export default function AdminPanel() {
                     statusIconUrl={memberForm.statusIconUrl}
                     statusColor={memberForm.statusColor}
                     cutoutColor={previewCardCutout}
-                    size={22}
+                    size={Number(memberForm.statusSize) || 26}
                   />
                 </div>
                 <div
@@ -1965,7 +1972,7 @@ export default function AdminPanel() {
                   </div>
                 </div>
 
-                {/* ส่วนตั้งค่าสถานะออนไลน์แบบ Discord / แว่น VR / คัตตอมเอง */}
+                {/* ส่วนตั้งค่าสถานะออนไลน์แบบ Discord / แว่น VR / คัตตอมเอง + ปรับขนาดความใหญ่ */}
                 <div
                   className="field full"
                   style={{
@@ -2051,14 +2058,86 @@ export default function AdminPanel() {
                       style={{
                         display: "flex",
                         flexDirection: "column",
-                        gap: 8,
-                        paddingTop: 6,
+                        gap: 10,
+                        paddingTop: 8,
                         borderTop: "1px solid rgba(255,255,255,0.08)",
                       }}
                     >
+                      {/* ปรับขนาดความใหญ่ของไอคอนสถานะ */}
+                      <div
+                        style={{
+                          padding: 8,
+                          borderRadius: 8,
+                          background: "rgba(0,0,0,0.22)",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            marginBottom: 6,
+                            fontSize: 12,
+                          }}
+                        >
+                          <span>ขนาดความใหญ่ไอคอนสถานะ</span>
+                          <b>{Number(memberForm.statusSize) || 26} px</b>
+                        </div>
+                        <input
+                          type="range"
+                          min="16"
+                          max="46"
+                          value={Number(memberForm.statusSize) || 26}
+                          onChange={(e) =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              statusSize: Number(e.target.value),
+                            }))
+                          }
+                          style={{ width: "100%", marginBottom: 6 }}
+                        />
+                        <div
+                          style={{
+                            display: "flex",
+                            gap: 6,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          {[
+                            { label: "เล็ก (20px)", val: 20 },
+                            { label: "กลาง (26px)", val: 26 },
+                            { label: "ใหญ่ (34px)", val: 34 },
+                            { label: "ใหญ่มาก (42px)", val: 42 },
+                          ].map((opt) => (
+                            <button
+                              key={opt.val}
+                              type="button"
+                              className="btn secondary"
+                              style={{
+                                padding: "4px 9px",
+                                fontSize: 11,
+                                borderColor:
+                                  (Number(memberForm.statusSize) || 26) ===
+                                  opt.val
+                                    ? "#23A55A"
+                                    : undefined,
+                              }}
+                              onClick={() =>
+                                setMemberForm((m: any) => ({
+                                  ...m,
+                                  statusSize: opt.val,
+                                }))
+                              }
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       <input
                         value={memberForm.statusText || ""}
-                        placeholder="ข้อความสถานะเมื่อชี้/แตะ (เช่น กำลังเล่น VR / ออนไลน์)"
+                        placeholder="ข้อความสถานะ (เช่น กำลังเล่น VR / ออนไลน์ — แสดงเมื่อเปิดการ์ด)"
                         onChange={(e) =>
                           setMemberForm((m: any) => ({
                             ...m,
