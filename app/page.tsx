@@ -4,6 +4,7 @@ import { defaultContent } from "@/lib/default-content";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { FONTS_URL, nameStyle } from "@/lib/fonts";
 import { MemberBadges } from "@/lib/badges";
+import { MemberStatusBadge } from "@/lib/status";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -334,6 +335,9 @@ export default async function Home() {
         .member {
           background: ${cardBg} !important;
           border-color: ${cardBorderColor} !important;
+          position: relative !important;
+          overflow: hidden !important;
+          padding: 0 18px 22px !important;
         }
         .member .avatar {
           border-color: ${avatarBorderColor} !important;
@@ -418,108 +422,157 @@ export default async function Home() {
             >
               {members
                 .filter((m: any) => m.categoryId === cat.id)
-                .map((m: any) => (
-                  <article className="member" key={m.id}>
-                    <div
-                      style={{
-                        position: "relative",
-                        width: 92,
-                        height: 92,
-                        margin: "0 auto 12px",
-                      }}
-                    >
-                      <img
-                        className="avatar"
-                        src={
-                          m.avatarUrl ||
-                          "https://placehold.co/200x200/14161e/ffffff?text=R"
-                        }
-                        alt={m.name}
-                        style={{
-                          width: "100%",
-                          height: "100%",
-                          margin: 0,
-                          display: "block",
-                        }}
-                      />
-                      {m.avatarDecorationUrl ? (
-                        <img
-                          src={m.avatarDecorationUrl}
-                          alt=""
-                          aria-hidden="true"
-                          style={{
-                            position: "absolute",
-                            top: "50%",
-                            left: "50%",
-                            width: "126%",
-                            height: "126%",
-                            transform: "translate(-50%, -50%)",
-                            objectFit: "contain",
-                            pointerEvents: "none",
-                            zIndex: 2,
-                          }}
-                        />
-                      ) : m.avatarDecorationPreset &&
-                        m.avatarDecorationPreset !== "none" ? (
+                .map((m: any) => {
+                  const hasBanner = Boolean(
+                    m.bannerUrl?.trim() || m.bannerColor?.trim()
+                  );
+                  return (
+                    <article className="member" key={m.id}>
+                      {hasBanner ? (
                         <div
-                          aria-hidden="true"
                           style={{
-                            position: "absolute",
-                            top: "50%",
-                            left: "50%",
-                            width: "126%",
-                            height: "126%",
-                            transform: "translate(-50%, -50%)",
-                            pointerEvents: "none",
-                            zIndex: 2,
+                            width: "calc(100% + 36px)",
+                            marginLeft: -18,
+                            marginRight: -18,
+                            height: 92,
+                            background:
+                              m.bannerColor?.trim() ||
+                              "linear-gradient(120deg, #1e293b, #0f172a)",
+                            position: "relative",
+                            overflow: "hidden",
                           }}
                         >
-                          <DiscordDecoration preset={m.avatarDecorationPreset} />
+                          {m.bannerUrl?.trim() ? (
+                            <img
+                              src={m.bannerUrl.trim()}
+                              alt=""
+                              aria-hidden="true"
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                objectFit: "cover",
+                                display: "block",
+                              }}
+                            />
+                          ) : null}
                         </div>
                       ) : null}
-                    </div>
-                    <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
-                    <MemberBadges badges={m.badges} />
-                    <div className="role">{m.title || cat.name}</div>
-                    {c.display?.showDiscordId && m.discordId ? (
+
                       <div
-                        style={{ fontSize: 10, color: t.muted, marginTop: 5 }}
+                        style={{
+                          position: "relative",
+                          width: 92,
+                          height: 92,
+                          margin: hasBanner ? "-46px auto 12px" : "22px auto 12px",
+                          zIndex: 3,
+                        }}
                       >
-                        {m.discordId}
-                      </div>
-                    ) : null}
-                    <div className="socials">
-                      {(m.socials ?? [])
-                        .filter((s: any) => s.enabled !== false && s.url?.trim())
-                        .map((s: any, i: number) => (
-                          <a
-                            key={i}
-                            href={s.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            title={s.platform}
-                            aria-label={s.platform}
+                        <img
+                          className="avatar"
+                          src={
+                            m.avatarUrl ||
+                            "https://placehold.co/200x200/14161e/ffffff?text=R"
+                          }
+                          alt={m.name}
+                          style={{
+                            width: "100%",
+                            height: "100%",
+                            margin: 0,
+                            display: "block",
+                            background: cardBg,
+                          }}
+                        />
+                        {m.avatarDecorationUrl ? (
+                          <img
+                            src={m.avatarDecorationUrl}
+                            alt=""
+                            aria-hidden="true"
                             style={{
-                              background: useBrandColors
-                                ? socialBg(s.platform, s.url, gradient)
-                                : gradient,
-                              border: "1px solid rgba(255,255,255,0.18)",
-                              width: 36,
-                              height: 36,
-                              borderRadius: "50%",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              padding: 0,
-                              color: "#fff",
+                              position: "absolute",
+                              top: "50%",
+                              left: "50%",
+                              width: "126%",
+                              height: "126%",
+                              transform: "translate(-50%, -50%)",
+                              objectFit: "contain",
+                              pointerEvents: "none",
+                              zIndex: 2,
+                            }}
+                          />
+                        ) : m.avatarDecorationPreset &&
+                          m.avatarDecorationPreset !== "none" ? (
+                          <div
+                            aria-hidden="true"
+                            style={{
+                              position: "absolute",
+                              top: "50%",
+                              left: "50%",
+                              width: "126%",
+                              height: "126%",
+                              transform: "translate(-50%, -50%)",
+                              pointerEvents: "none",
+                              zIndex: 2,
                             }}
                           >
-                            <SocialIcon platform={s.platform} url={s.url} />
-                          </a>
-                        ))}
-                    </div>
-                  </article>
-                ))}
+                            <DiscordDecoration
+                              preset={m.avatarDecorationPreset}
+                            />
+                          </div>
+                        ) : null}
+                        <MemberStatusBadge
+                          status={m.status}
+                          statusText={m.statusText}
+                          statusIconUrl={m.statusIconUrl}
+                          statusColor={m.statusColor}
+                          cutoutColor={cardBg}
+                          size={22}
+                        />
+                      </div>
+                      <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
+                      <MemberBadges badges={m.badges} />
+                      <div className="role">{m.title || cat.name}</div>
+                      {c.display?.showDiscordId && m.discordId ? (
+                        <div
+                          style={{ fontSize: 10, color: t.muted, marginTop: 5 }}
+                        >
+                          {m.discordId}
+                        </div>
+                      ) : null}
+                      <div className="socials">
+                        {(m.socials ?? [])
+                          .filter(
+                            (s: any) => s.enabled !== false && s.url?.trim()
+                          )
+                          .map((s: any, i: number) => (
+                            <a
+                              key={i}
+                              href={s.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={s.platform}
+                              aria-label={s.platform}
+                              style={{
+                                background: useBrandColors
+                                  ? socialBg(s.platform, s.url, gradient)
+                                  : gradient,
+                                border: "1px solid rgba(255,255,255,0.18)",
+                                width: 36,
+                                height: 36,
+                                borderRadius: "50%",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                padding: 0,
+                                color: "#fff",
+                              }}
+                            >
+                              <SocialIcon platform={s.platform} url={s.url} />
+                            </a>
+                          ))}
+                      </div>
+                    </article>
+                  );
+                })}
             </div>
           </section>
         ))}
