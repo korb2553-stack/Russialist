@@ -8,6 +8,13 @@ import {
   PIXEL_FONTS,
   nameStyle,
 } from "@/lib/fonts";
+import {
+  BadgeIcon,
+  DISCORD_BADGES,
+  MemberBadge,
+  MemberBadges,
+  PresetBadgeSvg,
+} from "@/lib/badges";
 
 type AnyObj = Record<string, any>;
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -333,6 +340,8 @@ export default function AdminPanel() {
   const [uploading, setUploading] = useState("");
   const [memberForm, setMemberForm] = useState<AnyObj | null>(null);
   const [categoryForm, setCategoryForm] = useState<AnyObj | null>(null);
+  const [customBadgeName, setCustomBadgeName] = useState("");
+  const [customBadgeUrl, setCustomBadgeUrl] = useState("");
 
   const update = (path: string, value: any) =>
     setData((old: any) => {
@@ -478,6 +487,65 @@ export default function AdminPanel() {
     }
   }
 
+  async function uploadCustomBadgeFile(file: File) {
+    setUploading("member.customBadge");
+    setMessage("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const r = await fetch("/api/admin/upload", { method: "POST", body: fd });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "อัปโหลดรูปตราไม่สำเร็จ");
+      setCustomBadgeUrl(d.url);
+    } catch (e: any) {
+      setMessage(e.message);
+    } finally {
+      setUploading("");
+    }
+  }
+
+  function togglePresetBadge(presetId: string, defaultLabel: string) {
+    setMemberForm((m: any) => {
+      if (!m) return m;
+      const list: MemberBadge[] = Array.isArray(m.badges) ? [...m.badges] : [];
+      const existsIdx = list.findIndex(
+        (b) => b.type === "preset" && b.preset === presetId
+      );
+      if (existsIdx >= 0) {
+        list.splice(existsIdx, 1);
+      } else {
+        list.push({
+          id: uid(),
+          type: "preset",
+          preset: presetId,
+          label: defaultLabel,
+        });
+      }
+      return { ...m, badges: list };
+    });
+  }
+
+  function addCustomBadge() {
+    if (!customBadgeUrl.trim()) {
+      setMessage("กรุณาอัปโหลดรูปหรือวาง URL รูปตราสัญลักษณ์ก่อน");
+      return;
+    }
+    const label = customBadgeName.trim() || "Custom Badge";
+    setMemberForm((m: any) => {
+      if (!m) return m;
+      const list: MemberBadge[] = Array.isArray(m.badges) ? [...m.badges] : [];
+      list.push({
+        id: uid(),
+        type: "custom",
+        label,
+        iconUrl: customBadgeUrl.trim(),
+      });
+      return { ...m, badges: list };
+    });
+    setCustomBadgeName("");
+    setCustomBadgeUrl("");
+  }
+
   function field(
     label: string,
     path: string,
@@ -558,6 +626,8 @@ export default function AdminPanel() {
   }
 
   function addMember() {
+    setCustomBadgeName("");
+    setCustomBadgeUrl("");
     setMemberForm({
       id: uid(),
       categoryId: data.categories[0]?.id || "",
@@ -571,6 +641,7 @@ export default function AdminPanel() {
       nameColor: "",
       nameColor2: "",
       nameThemeGradient: false,
+      badges: [],
       socials: [],
     });
   }
@@ -785,7 +856,34 @@ export default function AdminPanel() {
                           ) : null}
                         </div>
                         <div className="member-info">
-                          <b style={nameStyle(m, activeGradient)}>{m.name}</b>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 6,
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <b style={nameStyle(m, activeGradient)}>{m.name}</b>
+                            {Array.isArray(m.badges) && m.badges.length > 0 && (
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                  padding: "2px 6px",
+                                  borderRadius: 999,
+                                  background: "rgba(255,255,255,0.06)",
+                                }}
+                              >
+                                {m.badges.map((b: MemberBadge) => (
+                                  <span key={b.id} title={b.label}>
+                                    <BadgeIcon badge={b} size={14} />
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                          </div>
                           <small>
                             {m.title || "ไม่ระบุตำแหน่ง"} ·{" "}
                             {data.categories.find(
@@ -836,7 +934,11 @@ export default function AdminPanel() {
                         </div>
                         <button
                           className="btn secondary"
-                          onClick={() => setMemberForm(clone(m))}
+                          onClick={() => {
+                            setCustomBadgeName("");
+                            setCustomBadgeUrl("");
+                            setMemberForm(clone(m));
+                          }}
                         >
                           แก้ไข
                         </button>
@@ -1381,6 +1483,7 @@ export default function AdminPanel() {
                 </button>
               </div>
 
+              {/* กล่องตัวอย่างสด: รูป + กรอบ + ชื่อ + ตราสัญลักษณ์ (ใต้ชื่อ อยู่บนตำแหน่ง) + ตำแหน่ง */}
               <div
                 style={{
                   display: "flex",
@@ -1456,20 +1559,23 @@ export default function AdminPanel() {
                   style={{
                     fontSize: 19,
                     fontWeight: 700,
-                    marginBottom: 4,
+                    marginBottom: 2,
                     ...nameStyle(memberForm, activeGradient),
                   }}
                 >
                   {memberForm.name || "ตัวอย่างชื่อ"}
                 </div>
-                <small style={{ color: "#aa999b", fontSize: 11 }}>
-                  ฟอนต์: {memberForm.nameFont || "ค่าเริ่มต้น"} ·{" "}
-                  {memberForm.nameThemeGradient
-                    ? "ไล่สีตามธีมเว็บ"
-                    : memberForm.nameColor && memberForm.nameColor2
-                      ? `ไล่สี ${memberForm.nameColor} → ${memberForm.nameColor2}`
-                      : memberForm.nameColor || "สีเดิมของธีม"}
-                </small>
+                <MemberBadges badges={memberForm.badges} size={18} />
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: data.theme?.roleColor || primaryColor,
+                    marginTop: 2,
+                  }}
+                >
+                  {memberForm.title || "ตำแหน่ง / ยศ"}
+                </div>
               </div>
 
               <div className="form-grid">
@@ -1521,19 +1627,6 @@ export default function AdminPanel() {
                       ))}
                     </optgroup>
                   </select>
-                  <div
-                    style={{
-                      marginTop: 6,
-                      padding: "10px 12px",
-                      borderRadius: 10,
-                      background: "rgba(255,255,255,0.04)",
-                      border: "1px dashed rgba(255,255,255,0.16)",
-                      fontSize: 16,
-                      ...nameStyle(memberForm, activeGradient),
-                    }}
-                  >
-                    ตัวอย่างก่อนบันทึก: {memberForm.name || "RUSSIA 8-BIT"}
-                  </div>
                 </div>
                 <label className="field color-field">
                   <span>สีชื่อ สีที่ 1</span>
@@ -1606,6 +1699,251 @@ export default function AdminPanel() {
                   />{" "}
                   ชื่อไล่สีตามธีมเว็บ (ทับสีด้านบน)
                 </label>
+
+                {/* ส่วนจัดการตราสัญลักษณ์ (Discord Badges & Custom Badges) */}
+                <div
+                  className="field full"
+                  style={{
+                    padding: 12,
+                    borderRadius: 12,
+                    background: "rgba(255,255,255,0.03)",
+                    border: "1px solid rgba(255,255,255,0.09)",
+                  }}
+                >
+                  <span style={{ fontWeight: 700, marginBottom: 6, display: "block" }}>
+                    🏅 ตราสัญลักษณ์ใต้ชื่อ (เลือกได้หลายตรา + สร้างตราเองได้)
+                  </span>
+
+                  {/* ตรา Discord สำเร็จรูป (เฉพาะตัวตรา Badges) */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(92px, 1fr))",
+                      gap: 6,
+                      marginBottom: 12,
+                    }}
+                  >
+                    {DISCORD_BADGES.map((b) => {
+                      const selected = (memberForm.badges || []).some(
+                        (item: MemberBadge) =>
+                          item.type === "preset" && item.preset === b.id
+                      );
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => togglePresetBadge(b.id, b.label)}
+                          style={{
+                            background: selected
+                              ? "rgba(88, 101, 242, 0.22)"
+                              : "#12131a",
+                            border: selected
+                              ? "2px solid #5865F2"
+                              : "1px solid rgba(255,255,255,0.12)",
+                            borderRadius: 10,
+                            padding: "7px 5px",
+                            cursor: "pointer",
+                            color: "#fff",
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "center",
+                            gap: 4,
+                            textAlign: "center",
+                          }}
+                        >
+                          <PresetBadgeSvg preset={b.id} size={20} />
+                          <span
+                            style={{
+                              fontSize: 10,
+                              lineHeight: 1.2,
+                              color: selected ? "#fff" : "#cbd5e1",
+                            }}
+                          >
+                            {b.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* สร้างตรา Custom เอง */}
+                  <div
+                    style={{
+                      padding: 10,
+                      borderRadius: 10,
+                      background: "rgba(0,0,0,0.28)",
+                      border: "1px dashed rgba(255,255,255,0.18)",
+                      marginBottom: 10,
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        marginBottom: 8,
+                        color: "#e2e8f0",
+                      }}
+                    >
+                      ＋ เพิ่มตรา Custom เอง (อัปโหลดรูปหรือวางลิงก์ + ตั้งชื่อ)
+                    </div>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: 8,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <input
+                        value={customBadgeName}
+                        placeholder="ตั้งชื่อตรา (เช่น หัวหน้าแก๊ง / VIP)"
+                        onChange={(e) => setCustomBadgeName(e.target.value)}
+                      />
+                      <input
+                        value={customBadgeUrl}
+                        placeholder="วาง URL รูปตรา (.png / .gif)"
+                        onChange={(e) => setCustomBadgeUrl(e.target.value)}
+                      />
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: 8,
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <label className="upload-btn" style={{ margin: 0 }}>
+                        {uploading === "member.customBadge"
+                          ? "กำลังอัปโหลดรูปตรา..."
+                          : "อัปโหลดรูปตราจากเครื่อง"}
+                        <input
+                          hidden
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) uploadCustomBadgeFile(f);
+                            e.currentTarget.value = "";
+                          }}
+                        />
+                      </label>
+                      {customBadgeUrl ? (
+                        <img
+                          src={customBadgeUrl}
+                          alt="badge preview"
+                          style={{
+                            width: 26,
+                            height: 26,
+                            objectFit: "contain",
+                            borderRadius: 4,
+                            background: "rgba(255,255,255,0.08)",
+                            padding: 2,
+                          }}
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={addCustomBadge}
+                      >
+                        เพิ่มตรานี้
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* รายการตราที่เลือกไว้ของสมาชิกคนนี้ (แก้ชื่อ / สลับลำดับ / ลบ) */}
+                  {(memberForm.badges || []).length > 0 && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <small style={{ color: "#aa999b" }}>
+                        ตราที่เลือกไว้ ({memberForm.badges.length} ตรา) — แก้ไขชื่อที่แสดงเมื่อชี้ได้:
+                      </small>
+                      {(memberForm.badges || []).map(
+                        (b: MemberBadge, idx: number) => (
+                          <div
+                            key={b.id}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 6,
+                              background: "#12131a",
+                              padding: "6px 8px",
+                              borderRadius: 8,
+                              border: "1px solid rgba(255,255,255,0.1)",
+                            }}
+                          >
+                            <BadgeIcon badge={b} size={20} />
+                            <input
+                              value={b.label}
+                              placeholder="ชื่อตรา"
+                              style={{ flex: 1, minWidth: 0 }}
+                              onChange={(e) =>
+                                setMemberForm((m: any) => ({
+                                  ...m,
+                                  badges: m.badges.map(
+                                    (item: MemberBadge, j: number) =>
+                                      j === idx
+                                        ? { ...item, label: e.target.value }
+                                        : item
+                                  ),
+                                }))
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="btn secondary"
+                              disabled={idx === 0}
+                              onClick={() =>
+                                setMemberForm((m: any) => {
+                                  const arr = [...m.badges];
+                                  [arr[idx - 1], arr[idx]] = [
+                                    arr[idx],
+                                    arr[idx - 1],
+                                  ];
+                                  return { ...m, badges: arr };
+                                })
+                              }
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              className="btn secondary"
+                              disabled={idx === memberForm.badges.length - 1}
+                              onClick={() =>
+                                setMemberForm((m: any) => {
+                                  const arr = [...m.badges];
+                                  [arr[idx + 1], arr[idx]] = [
+                                    arr[idx],
+                                    arr[idx + 1],
+                                  ];
+                                  return { ...m, badges: arr };
+                                })
+                              }
+                            >
+                              ↓
+                            </button>
+                            <button
+                              type="button"
+                              className="btn danger"
+                              onClick={() =>
+                                setMemberForm((m: any) => ({
+                                  ...m,
+                                  badges: m.badges.filter(
+                                    (_: any, j: number) => j !== idx
+                                  ),
+                                }))
+                              }
+                            >
+                              ลบ
+                            </button>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 <div className="field">
                   <span>URL รูปโปรไฟล์</span>
                   <input
