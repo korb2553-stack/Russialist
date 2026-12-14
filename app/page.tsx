@@ -3,6 +3,7 @@ import { unstable_noStore as noStore } from "next/cache";
 import { defaultContent } from "@/lib/default-content";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { FONTS_URL, nameStyle } from "@/lib/fonts";
+import { MemberBadges } from "@/lib/badges";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -478,6 +479,7 @@ export default async function Home() {
                       ) : null}
                     </div>
                     <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
+                    <MemberBadges badges={m.badges} />
                     <div className="role">{m.title || cat.name}</div>
                     {c.display?.showDiscordId && m.discordId ? (
                       <div
