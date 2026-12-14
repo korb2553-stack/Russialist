@@ -77,6 +77,18 @@ function getPrimaryThemeColor(colors: string[], fallback = "#38bdf8"): string {
   );
 }
 
+function getMemberCardBackground(m: any, fallbackBg: string): string {
+  const c1 = (m?.cardColor || "").trim();
+  const c2 = (m?.cardColor2 || "").trim();
+  const angle = Number.isFinite(Number(m?.cardGradientAngle))
+    ? Number(m.cardGradientAngle)
+    : 135;
+  if (c1 && c2) return `linear-gradient(${angle}deg, ${c1}, ${c2})`;
+  if (c1) return c1;
+  if (c2) return c2;
+  return fallbackBg;
+}
+
 function socialBg(platform: string | undefined, url: string | undefined, fallback: string): string {
   const key = `${platform ?? ""} ${url ?? ""}`.toLowerCase();
   if (key.includes("instagram") || /\big\b/.test(key))
@@ -144,6 +156,17 @@ const SMOOTH_GRADIENTS: [string, string][] = [
   ["#DCE35B", "#45B649"],
   ["#89253E", "#3A6186"],
   ["#E8CBC0", "#636FA4"],
+];
+
+const CARD_GRADIENT_PRESETS: { label: string; c1: string; c2: string }[] = [
+  { label: "Crimson Dark", c1: "#1f070c", c2: "#7f1d1d" },
+  { label: "Midnight Blue", c1: "#091124", c2: "#1d4ed8" },
+  { label: "Royal Violet", c1: "#160926", c2: "#6d28d9" },
+  { label: "Cyber Pink", c1: "#210719", c2: "#be185d" },
+  { label: "Emerald Night", c1: "#051c16", c2: "#047857" },
+  { label: "Ocean Cyan", c1: "#061923", c2: "#0e7490" },
+  { label: "Golden Ember", c1: "#1c1305", c2: "#b45309" },
+  { label: "Graphite Silver", c1: "#111318", c2: "#374151" },
 ];
 
 const DISCORD_DECORATIONS = [
@@ -683,6 +706,10 @@ export default function AdminPanel() {
       avatarDecorationPreset: "none",
       bannerUrl: "",
       bannerColor: "",
+      cardColor: "",
+      cardColor2: "",
+      cardGradientAngle: 135,
+      cardBorderColor: "",
       status: "online",
       statusText: "",
       statusIconUrl: "",
@@ -735,6 +762,18 @@ export default function AdminPanel() {
   const previewHasBanner = Boolean(
     memberForm?.bannerUrl?.trim() || memberForm?.bannerColor?.trim()
   );
+  const previewCardBg = memberForm
+    ? getMemberCardBackground(memberForm, data.theme?.cardBg || "#0e1016")
+    : "#0e1016";
+  const previewCardCutout =
+    memberForm?.cardColor?.trim() ||
+    memberForm?.cardColor2?.trim() ||
+    data.theme?.cardBg ||
+    "#0e1016";
+  const previewCardBorder =
+    memberForm?.cardBorderColor?.trim() ||
+    data.theme?.cardBorderColor ||
+    "rgba(255,255,255,0.1)";
 
   if (!logged)
     return (
@@ -855,7 +894,16 @@ export default function AdminPanel() {
                   )}
                   <div className="member-list">
                     {data.members.map((m: any) => (
-                      <article className="member-row" key={m.id}>
+                      <article
+                        className="member-row"
+                        key={m.id}
+                        style={{
+                          background: getMemberCardBackground(m, "#12131a"),
+                          borderColor:
+                            m.cardBorderColor?.trim() ||
+                            "rgba(255,255,255,0.08)",
+                        }}
+                      >
                         <div
                           style={{
                             position: "relative",
@@ -914,7 +962,7 @@ export default function AdminPanel() {
                             statusText={m.statusText}
                             statusIconUrl={m.statusIconUrl}
                             statusColor={m.statusColor}
-                            cutoutColor="#12131a"
+                            cutoutColor={m.cardColor?.trim() || "#12131a"}
                             size={15}
                           />
                         </div>
@@ -1543,7 +1591,7 @@ export default function AdminPanel() {
                 </button>
               </div>
 
-              {/* ตัวอย่างการ์ดสด (แบนเนอร์ + รูปโปรไฟล์ + กรอบ + สถานะ + ชื่อ + ตรา + ตำแหน่ง) */}
+              {/* ตัวอย่างการ์ดสด (สีการ์ด + แบนเนอร์ + รูปโปรไฟล์ + กรอบ + สถานะ + ชื่อ + ตรา + ตำแหน่ง) */}
               <div
                 style={{
                   display: "flex",
@@ -1552,8 +1600,8 @@ export default function AdminPanel() {
                   marginBottom: 16,
                   padding: "0 12px 16px",
                   borderRadius: 16,
-                  background: "#0e1016",
-                  border: "1px solid rgba(255,255,255,0.1)",
+                  background: previewCardBg,
+                  border: `1px solid ${previewCardBorder}`,
                   overflow: "hidden",
                 }}
               >
@@ -1608,7 +1656,7 @@ export default function AdminPanel() {
                       borderRadius: "50%",
                       objectFit: "cover",
                       display: "block",
-                      background: "#0e1016",
+                      background: previewCardCutout,
                       border: `2px solid ${
                         data.theme?.avatarBorderColor || primaryColor
                       }`,
@@ -1654,7 +1702,7 @@ export default function AdminPanel() {
                     statusText={memberForm.statusText}
                     statusIconUrl={memberForm.statusIconUrl}
                     statusColor={memberForm.statusColor}
-                    cutoutColor="#0e1016"
+                    cutoutColor={previewCardCutout}
                     size={22}
                   />
                 </div>
@@ -1703,6 +1751,219 @@ export default function AdminPanel() {
                     }
                   />
                 </label>
+
+                {/* ส่วนปรับสีพื้นหลังการ์ดแยกสมาชิก (สีเดียว / ไล่สี 2 สี) */}
+                <div
+                  className="field full"
+                  style={{
+                    padding: 12,
+                    borderRadius: 12,
+                    background: "rgba(255,255,255,0.03)",
+                    border: "1px solid rgba(255,255,255,0.09)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 8,
+                      flexWrap: "wrap",
+                      marginBottom: 8,
+                    }}
+                  >
+                    <span style={{ fontWeight: 700 }}>
+                      🎨 สีการ์ดเฉพาะคนนี้ (สีเดียว หรือ ไล่สี 2 สี)
+                    </span>
+                    {memberForm.cardColor ||
+                    memberForm.cardColor2 ||
+                    memberForm.cardBorderColor ? (
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        style={{ padding: "4px 10px", fontSize: 11 }}
+                        onClick={() =>
+                          setMemberForm((m: any) => ({
+                            ...m,
+                            cardColor: "",
+                            cardColor2: "",
+                            cardBorderColor: "",
+                          }))
+                        }
+                      >
+                        รีเซ็ตเป็นสีการ์ดหลักของเว็บ
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {/* ชุดสีไล่สี 2 สีสำเร็จรูปสำหรับการ์ด */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fill, minmax(84px, 1fr))",
+                      gap: 6,
+                      marginBottom: 10,
+                    }}
+                  >
+                    {CARD_GRADIENT_PRESETS.map((preset) => {
+                      const active =
+                        (memberForm.cardColor || "").toLowerCase() ===
+                          preset.c1 &&
+                        (memberForm.cardColor2 || "").toLowerCase() ===
+                          preset.c2;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              cardColor: preset.c1,
+                              cardColor2: preset.c2,
+                            }))
+                          }
+                          style={{
+                            background: "#12131a",
+                            border: active
+                              ? "2px solid #ffffff"
+                              : "1px solid rgba(255,255,255,0.12)",
+                            borderRadius: 10,
+                            padding: 5,
+                            cursor: "pointer",
+                            color: "#fff",
+                            textAlign: "center",
+                          }}
+                        >
+                          <div
+                            style={{
+                              height: 26,
+                              borderRadius: 6,
+                              background: `linear-gradient(135deg, ${preset.c1}, ${preset.c2})`,
+                              marginBottom: 4,
+                            }}
+                          />
+                          <span style={{ fontSize: 10, lineHeight: 1.2 }}>
+                            {preset.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="form-grid">
+                    <label className="field color-field">
+                      <span>สีการ์ด สีที่ 1</span>
+                      <div>
+                        <input
+                          type="color"
+                          value={
+                            /^#[0-9a-f]{6}$/i.test(memberForm.cardColor || "")
+                              ? memberForm.cardColor
+                              : "#1e1b4b"
+                          }
+                          onChange={(e) =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              cardColor: e.target.value,
+                            }))
+                          }
+                        />
+                        <input
+                          value={memberForm.cardColor || ""}
+                          placeholder="ว่าง = ใช้สีธีมเว็บ"
+                          onChange={(e) =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              cardColor: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                    </label>
+
+                    <label className="field color-field">
+                      <span>สีการ์ด สีที่ 2 (ใส่เพื่อให้ไล่สี)</span>
+                      <div>
+                        <input
+                          type="color"
+                          value={
+                            /^#[0-9a-f]{6}$/i.test(memberForm.cardColor2 || "")
+                              ? memberForm.cardColor2
+                              : "#4c1d95"
+                          }
+                          onChange={(e) =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              cardColor2: e.target.value,
+                            }))
+                          }
+                        />
+                        <input
+                          value={memberForm.cardColor2 || ""}
+                          placeholder="ว่าง = สีเดียว"
+                          onChange={(e) =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              cardColor2: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                    </label>
+
+                    <label className="field">
+                      <span>ทิศทางไล่สีการ์ด</span>
+                      <select
+                        value={memberForm.cardGradientAngle ?? 135}
+                        onChange={(e) =>
+                          setMemberForm((m: any) => ({
+                            ...m,
+                            cardGradientAngle: Number(e.target.value),
+                          }))
+                        }
+                      >
+                        <option value={180}>บน → ล่าง (180°)</option>
+                        <option value={135}>เฉียงลงขวา (135°)</option>
+                        <option value={90}>ซ้าย → ขวา (90°)</option>
+                        <option value={45}>เฉียงขึ้นขวา (45°)</option>
+                        <option value={0}>ล่าง → บน (0°)</option>
+                      </select>
+                    </label>
+
+                    <label className="field color-field">
+                      <span>สีขอบการ์ด (เฉพาะคนนี้)</span>
+                      <div>
+                        <input
+                          type="color"
+                          value={
+                            /^#[0-9a-f]{6}$/i.test(
+                              memberForm.cardBorderColor || ""
+                            )
+                              ? memberForm.cardBorderColor
+                              : "#6366f1"
+                          }
+                          onChange={(e) =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              cardBorderColor: e.target.value,
+                            }))
+                          }
+                        />
+                        <input
+                          value={memberForm.cardBorderColor || ""}
+                          placeholder="ว่าง = ใช้สีขอบธีมเว็บ"
+                          onChange={(e) =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              cardBorderColor: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                    </label>
+                  </div>
+                </div>
 
                 {/* ส่วนตั้งค่าสถานะออนไลน์แบบ Discord / แว่น VR / คัตตอมเอง */}
                 <div
@@ -2723,4 +2984,3 @@ export default function AdminPanel() {
     </main>
   );
 }
-
