@@ -2,6 +2,7 @@ import MusicPlayer from "@/app/MusicPlayer";
 import { unstable_noStore as noStore } from "next/cache";
 import { defaultContent } from "@/lib/default-content";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { FONTS_URL, nameStyle } from "@/lib/fonts";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -310,10 +311,12 @@ export default async function Home() {
             : ""
         }${t.background}`,
         color: t.text,
-        fontFamily: `${t.font ?? "Prompt"}, sans-serif`,
+        fontFamily: `"${t.font ?? "Prompt"}", sans-serif`,
       }}
     >
+      <link rel="stylesheet" href={FONTS_URL} />
       <style>{`
+        @import url("${FONTS_URL}");
         .topbar {
           border-bottom-color: ${dividerColor} !important;
           background: rgba(10, 11, 15, 0.75) !important;
@@ -380,7 +383,7 @@ export default async function Home() {
             backgroundImage: gradient,
             backgroundClip: "text",
             color: "transparent",
-            fontFamily: `${t.headingFont ?? t.font},sans-serif`,
+            fontFamily: `"${t.headingFont ?? t.font ?? "Prompt"}", sans-serif`,
           }}
         >
           {site.welcomeTitle}
@@ -474,16 +477,7 @@ export default async function Home() {
                         </div>
                       ) : null}
                     </div>
-                    <h3
-                      style={{
-                        ...(m.nameFont
-                          ? { fontFamily: `${m.nameFont}, sans-serif` }
-                          : {}),
-                        ...(m.nameColor ? { color: m.nameColor } : {}),
-                      }}
-                    >
-                      {m.name}
-                    </h3>
+                    <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
                     <div className="role">{m.title || cat.name}</div>
                     {c.display?.showDiscordId && m.discordId ? (
                       <div
