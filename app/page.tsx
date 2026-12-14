@@ -25,6 +25,18 @@ function getPrimaryThemeColor(colors: string[], fallback = "#38bdf8"): string {
   return sorted.find((c) => hexBrightness(c) <= 220) ?? sorted[0] ?? fallback;
 }
 
+function getMemberCardBackground(m: any, fallbackBg: string): string {
+  const c1 = (m?.cardColor || "").trim();
+  const c2 = (m?.cardColor2 || "").trim();
+  const angle = Number.isFinite(Number(m?.cardGradientAngle))
+    ? Number(m.cardGradientAngle)
+    : 135;
+  if (c1 && c2) return `linear-gradient(${angle}deg, ${c1}, ${c2})`;
+  if (c1) return c1;
+  if (c2) return c2;
+  return fallbackBg;
+}
+
 function socialBg(platform: string | undefined, url: string | undefined, fallback: string): string {
   const key = `${platform ?? ""} ${url ?? ""}`.toLowerCase();
   if (key.includes("instagram") || /\big\b/.test(key))
@@ -333,8 +345,8 @@ export default async function Home() {
           border-bottom-color: ${dividerColor} !important;
         }
         .member {
-          background: ${cardBg} !important;
-          border-color: ${cardBorderColor} !important;
+          background: var(--member-card-bg, ${cardBg}) !important;
+          border-color: var(--member-card-border, ${cardBorderColor}) !important;
           position: relative !important;
           overflow: hidden !important;
           padding: 0 18px 22px !important;
@@ -426,8 +438,21 @@ export default async function Home() {
                   const hasBanner = Boolean(
                     m.bannerUrl?.trim() || m.bannerColor?.trim()
                   );
+                  const memberCardBg = getMemberCardBackground(m, cardBg);
+                  const memberCardBorder =
+                    m.cardBorderColor?.trim() || cardBorderColor;
+                  const memberCutout =
+                    m.cardColor?.trim() || m.cardColor2?.trim() || cardBg;
+
                   return (
-                    <article className="member" key={m.id}>
+                    <article
+                      className="member"
+                      key={m.id}
+                      style={{
+                        ["--member-card-bg" as any]: memberCardBg,
+                        ["--member-card-border" as any]: memberCardBorder,
+                      }}
+                    >
                       {hasBanner ? (
                         <div
                           style={{
@@ -479,7 +504,7 @@ export default async function Home() {
                             height: "100%",
                             margin: 0,
                             display: "block",
-                            background: cardBg,
+                            background: memberCutout,
                           }}
                         />
                         {m.avatarDecorationUrl ? (
@@ -524,7 +549,7 @@ export default async function Home() {
                           statusText={m.statusText}
                           statusIconUrl={m.statusIconUrl}
                           statusColor={m.statusColor}
-                          cutoutColor={cardBg}
+                          cutoutColor={memberCutout}
                           size={22}
                         />
                       </div>
