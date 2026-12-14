@@ -15,6 +15,11 @@ import {
   MemberBadges,
   PresetBadgeSvg,
 } from "@/lib/badges";
+import {
+  DISCORD_STATUSES,
+  MemberStatusBadge,
+  StatusIcon,
+} from "@/lib/status";
 
 type AnyObj = Record<string, any>;
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -494,7 +499,11 @@ export default function AdminPanel() {
 
   async function uploadMemberFile(
     file: File,
-    key: "avatarUrl" | "avatarDecorationUrl"
+    key:
+      | "avatarUrl"
+      | "avatarDecorationUrl"
+      | "bannerUrl"
+      | "statusIconUrl"
   ) {
     setUploading(`member.${key}`);
     setMessage("");
@@ -512,6 +521,7 @@ export default function AdminPanel() {
               ...(key === "avatarDecorationUrl"
                 ? { avatarDecorationPreset: "none" }
                 : {}),
+              ...(key === "statusIconUrl" ? { status: "custom" } : {}),
             }
           : m
       );
@@ -671,6 +681,12 @@ export default function AdminPanel() {
       avatarUrl: "",
       avatarDecorationUrl: "",
       avatarDecorationPreset: "none",
+      bannerUrl: "",
+      bannerColor: "",
+      status: "online",
+      statusText: "",
+      statusIconUrl: "",
+      statusColor: "#23A55A",
       discordId: "",
       nameFont: "",
       nameColor: "",
@@ -715,6 +731,10 @@ export default function AdminPanel() {
     data.theme?.accent || "#38bdf8"
   );
   const useBrandColors = data.display?.socialBrandColors !== false;
+
+  const previewHasBanner = Boolean(
+    memberForm?.bannerUrl?.trim() || memberForm?.bannerColor?.trim()
+  );
 
   if (!logged)
     return (
@@ -889,6 +909,14 @@ export default function AdminPanel() {
                               />
                             </div>
                           ) : null}
+                          <MemberStatusBadge
+                            status={m.status}
+                            statusText={m.statusText}
+                            statusIconUrl={m.statusIconUrl}
+                            statusColor={m.statusColor}
+                            cutoutColor="#12131a"
+                            size={15}
+                          />
                         </div>
                         <div className="member-info">
                           <div
@@ -1515,24 +1543,57 @@ export default function AdminPanel() {
                 </button>
               </div>
 
+              {/* ตัวอย่างการ์ดสด (แบนเนอร์ + รูปโปรไฟล์ + กรอบ + สถานะ + ชื่อ + ตรา + ตำแหน่ง) */}
               <div
                 style={{
                   display: "flex",
                   flexDirection: "column",
                   alignItems: "center",
                   marginBottom: 16,
-                  padding: "16px 10px",
-                  borderRadius: 14,
-                  background: "rgba(255,255,255,0.03)",
-                  border: "1px solid rgba(255,255,255,0.08)",
+                  padding: "0 12px 16px",
+                  borderRadius: 16,
+                  background: "#0e1016",
+                  border: "1px solid rgba(255,255,255,0.1)",
+                  overflow: "hidden",
                 }}
               >
+                {previewHasBanner ? (
+                  <div
+                    style={{
+                      width: "calc(100% + 24px)",
+                      marginLeft: -12,
+                      marginRight: -12,
+                      height: 86,
+                      background:
+                        memberForm.bannerColor?.trim() ||
+                        "linear-gradient(120deg, #1e293b, #0f172a)",
+                      position: "relative",
+                      overflow: "hidden",
+                    }}
+                  >
+                    {memberForm.bannerUrl?.trim() ? (
+                      <img
+                        src={memberForm.bannerUrl.trim()}
+                        alt="Banner preview"
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
+
                 <div
                   style={{
                     position: "relative",
                     width: 88,
                     height: 88,
+                    marginTop: previewHasBanner ? -44 : 16,
                     marginBottom: 8,
+                    zIndex: 3,
                   }}
                 >
                   <img
@@ -1547,6 +1608,7 @@ export default function AdminPanel() {
                       borderRadius: "50%",
                       objectFit: "cover",
                       display: "block",
+                      background: "#0e1016",
                       border: `2px solid ${
                         data.theme?.avatarBorderColor || primaryColor
                       }`,
@@ -1565,6 +1627,7 @@ export default function AdminPanel() {
                         transform: "translate(-50%, -50%)",
                         objectFit: "contain",
                         pointerEvents: "none",
+                        zIndex: 2,
                       }}
                     />
                   ) : memberForm.avatarDecorationPreset &&
@@ -1578,6 +1641,7 @@ export default function AdminPanel() {
                         height: "126%",
                         transform: "translate(-50%, -50%)",
                         pointerEvents: "none",
+                        zIndex: 2,
                       }}
                     >
                       <DiscordDecoration
@@ -1585,6 +1649,14 @@ export default function AdminPanel() {
                       />
                     </div>
                   ) : null}
+                  <MemberStatusBadge
+                    status={memberForm.status}
+                    statusText={memberForm.statusText}
+                    statusIconUrl={memberForm.statusIconUrl}
+                    statusColor={memberForm.statusColor}
+                    cutoutColor="#0e1016"
+                    size={22}
+                  />
                 </div>
                 <div
                   style={{
@@ -1631,6 +1703,283 @@ export default function AdminPanel() {
                     }
                   />
                 </label>
+
+                {/* ส่วนตั้งค่าสถานะออนไลน์แบบ Discord / แว่น VR / คัตตอมเอง */}
+                <div
+                  className="field full"
+                  style={{
+                    padding: 12,
+                    borderRadius: 12,
+                    background: "rgba(255,255,255,0.03)",
+                    border: "1px solid rgba(255,255,255,0.09)",
+                  }}
+                >
+                  <span style={{ fontWeight: 700, marginBottom: 8, display: "block" }}>
+                    🟢 สถานะออนไลน์แบบ Discord (มุมขวาล่างรูปโปรไฟล์)
+                  </span>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))",
+                      gap: 6,
+                      marginBottom: 10,
+                    }}
+                  >
+                    {DISCORD_STATUSES.map((st) => {
+                      const active = (memberForm.status || "none") === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              status: st.id,
+                            }))
+                          }
+                          style={{
+                            background: active
+                              ? "rgba(35, 165, 90, 0.2)"
+                              : "#12131a",
+                            border: active
+                              ? "2px solid #23A55A"
+                              : "1px solid rgba(255,255,255,0.12)",
+                            borderRadius: 10,
+                            padding: "8px 4px",
+                            cursor: "pointer",
+                            color: "#fff",
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "center",
+                            gap: 5,
+                            textAlign: "center",
+                          }}
+                        >
+                          <div
+                            style={{
+                              height: 24,
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                          >
+                            {st.id === "none" ? (
+                              <span style={{ fontSize: 12, color: "#9ca3af" }}>
+                                —
+                              </span>
+                            ) : (
+                              <StatusIcon
+                                status={st.id}
+                                statusIconUrl={memberForm.statusIconUrl}
+                                statusColor={memberForm.statusColor}
+                                cutoutColor="#12131a"
+                                size={20}
+                              />
+                            )}
+                          </div>
+                          <span style={{ fontSize: 10, lineHeight: 1.2 }}>
+                            {st.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {memberForm.status && memberForm.status !== "none" ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8,
+                        paddingTop: 6,
+                        borderTop: "1px solid rgba(255,255,255,0.08)",
+                      }}
+                    >
+                      <input
+                        value={memberForm.statusText || ""}
+                        placeholder="ข้อความสถานะเมื่อชี้/แตะ (เช่น กำลังเล่น VR / ออนไลน์)"
+                        onChange={(e) =>
+                          setMemberForm((m: any) => ({
+                            ...m,
+                            statusText: e.target.value,
+                          }))
+                        }
+                      />
+
+                      {memberForm.status === "custom" ? (
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 8,
+                            padding: 8,
+                            borderRadius: 8,
+                            background: "rgba(0,0,0,0.25)",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "1fr auto",
+                              gap: 8,
+                              alignItems: "center",
+                            }}
+                          >
+                            <input
+                              value={memberForm.statusIconUrl || ""}
+                              placeholder="วาง URL รูปไอคอนสถานะ (.png / .gif) หรืออัปโหลด"
+                              onChange={(e) =>
+                                setMemberForm((m: any) => ({
+                                  ...m,
+                                  statusIconUrl: e.target.value,
+                                }))
+                              }
+                            />
+                            <input
+                              type="color"
+                              title="เลือกสีจุดสถานะ (กรณีไม่ใช้รูป)"
+                              value={
+                                /^#[0-9a-f]{6}$/i.test(
+                                  memberForm.statusColor || ""
+                                )
+                                  ? memberForm.statusColor
+                                  : "#23A55A"
+                              }
+                              onChange={(e) =>
+                                setMemberForm((m: any) => ({
+                                  ...m,
+                                  statusColor: e.target.value,
+                                }))
+                              }
+                              style={{ width: 42, height: 36, padding: 2 }}
+                            />
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: 8,
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <label className="upload-btn" style={{ margin: 0 }}>
+                              {uploading === "member.statusIconUrl"
+                                ? "กำลังอัปโหลด..."
+                                : "อัปโหลดรูปสถานะเอง"}
+                              <input
+                                hidden
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/gif"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) uploadMemberFile(f, "statusIconUrl");
+                                  e.currentTarget.value = "";
+                                }}
+                              />
+                            </label>
+                            {memberForm.statusIconUrl ? (
+                              <button
+                                type="button"
+                                className="btn danger"
+                                onClick={() =>
+                                  setMemberForm((m: any) => ({
+                                    ...m,
+                                    statusIconUrl: "",
+                                  }))
+                                }
+                              >
+                                ลบรูปสถานะ
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* ส่วนตั้งค่าแบนเนอร์สมาชิกแยกแต่ละคน (รองรับ GIF) */}
+                <div
+                  className="field full"
+                  style={{
+                    padding: 12,
+                    borderRadius: 12,
+                    background: "rgba(255,255,255,0.03)",
+                    border: "1px solid rgba(255,255,255,0.09)",
+                  }}
+                >
+                  <span style={{ fontWeight: 700, marginBottom: 8, display: "block" }}>
+                    🖼️ แบนเนอร์สมาชิก (แยกแต่ละคน · ใส่รูปหรือ GIF เคลื่อนไหวได้)
+                  </span>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr auto",
+                      gap: 8,
+                      alignItems: "center",
+                      marginBottom: 8,
+                    }}
+                  >
+                    <input
+                      value={memberForm.bannerUrl || ""}
+                      placeholder="วาง URL รูปแบนเนอร์ หรือ .gif เคลื่อนไหว"
+                      onChange={(e) =>
+                        setMemberForm((m: any) => ({
+                          ...m,
+                          bannerUrl: e.target.value,
+                        }))
+                      }
+                    />
+                    <input
+                      type="color"
+                      title="เลือกสีพื้นแบนเนอร์ (กรณีไม่ใส่รูป)"
+                      value={
+                        /^#[0-9a-f]{6}$/i.test(memberForm.bannerColor || "")
+                          ? memberForm.bannerColor
+                          : "#1e293b"
+                      }
+                      onChange={(e) =>
+                        setMemberForm((m: any) => ({
+                          ...m,
+                          bannerColor: e.target.value,
+                        }))
+                      }
+                      style={{ width: 42, height: 36, padding: 2 }}
+                    />
+                  </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <label className="upload-btn" style={{ margin: 0 }}>
+                      {uploading === "member.bannerUrl"
+                        ? "กำลังอัปโหลดแบนเนอร์..."
+                        : "อัปโหลดรูป / GIF แบนเนอร์จากเครื่อง"}
+                      <input
+                        hidden
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) uploadMemberFile(f, "bannerUrl");
+                          e.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
+                    {previewHasBanner ? (
+                      <button
+                        type="button"
+                        className="btn danger"
+                        onClick={() =>
+                          setMemberForm((m: any) => ({
+                            ...m,
+                            bannerUrl: "",
+                            bannerColor: "",
+                          }))
+                        }
+                      >
+                        ลบแบนเนอร์
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
                 <div className="field full">
                   <span>ฟอนต์ชื่อ (เฉพาะคนนี้)</span>
                   <select
@@ -2374,3 +2723,4 @@ export default function AdminPanel() {
     </main>
   );
 }
+
