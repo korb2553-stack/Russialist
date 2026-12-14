@@ -361,16 +361,15 @@ export function MemberBadges({
     <>
       <style>{`
         .rl-badge-bar {
-          display: inline-flex;
+          display: flex;
           flex-wrap: wrap;
           align-items: center;
           justify-content: center;
-          gap: 6px;
+          gap: 5px;
           margin: 5px auto 6px;
-          padding: 4px 9px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.06);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          padding: 0;
+          background: transparent;
+          border: none;
           max-width: 100%;
         }
         .rl-badge-item {
