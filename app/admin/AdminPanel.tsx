@@ -1,8 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import { defaultContent } from "@/lib/default-content";
-import { FONTS, FONTS_URL, nameStyle } from "@/lib/fonts";
-
+import {
+  FONTS,
+  FONTS_URL,
+  GENERAL_FONTS,
+  PIXEL_FONTS,
+  nameStyle,
+} from "@/lib/fonts";
 
 type AnyObj = Record<string, any>;
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -31,10 +36,10 @@ function socialBg(platform: string | undefined, url: string | undefined, fallbac
     return "linear-gradient(45deg,#f09433 0%,#e6683c 25%,#dc2743 50%,#cc2366 75%,#bc1888 100%)";
   if (key.includes("facebook") || /\bfb\b/.test(key)) return "#1877F2";
   if (key.includes("discord")) return "#5865F2";
+  if (key.includes("roblox")) return "#E2231A";
   if (key.includes("tiktok")) return "#000000";
   if (key.includes("youtube") || key.includes("youtu.be")) return "#FF0000";
   if (key.includes("twitch")) return "#9146FF";
-  if (key.includes("roblox")) return "#E2231A";
   if (key.includes("twitter") || key.includes("x.com") || /\bx\b/.test(key))
     return "#000000";
   return fallback;
@@ -58,7 +63,6 @@ function mergeContent(raw: AnyObj): AnyObj {
 }
 
 const fonts = FONTS;
-
 
 const SOCIAL_PLATFORMS = [
   "Instagram",
@@ -580,6 +584,7 @@ export default function AdminPanel() {
       ? data.members.map((m: any) => (m.id === memberForm.id ? memberForm : m))
       : [...data.members, memberForm];
     const nextData = { ...data, members: nextMembers };
+    setData(nextData);
     setMemberForm(null);
     await persistData(nextData, "บันทึกสมาชิกและอัปเดตหน้าเว็บเรียบร้อยแล้ว");
   }
@@ -637,6 +642,8 @@ export default function AdminPanel() {
 
   return (
     <main className="admin-wrap">
+      <link rel="stylesheet" href={FONTS_URL} />
+      <style>{`@import url("${FONTS_URL}");`}</style>
       <div className="admin-panel">
         <header className="admin-header">
           <div>
@@ -778,16 +785,7 @@ export default function AdminPanel() {
                           ) : null}
                         </div>
                         <div className="member-info">
-                          <b
-                            style={{
-                              ...(m.nameFont
-                                ? { fontFamily: `${m.nameFont}, sans-serif` }
-                                : {}),
-                              ...(m.nameColor ? { color: m.nameColor } : {}),
-                            }}
-                          >
-                            {m.name}
-                          </b>
+                          <b style={nameStyle(m, activeGradient)}>{m.name}</b>
                           <small>
                             {m.title || "ไม่ระบุตำแหน่ง"} ·{" "}
                             {data.categories.find(
@@ -900,23 +898,18 @@ export default function AdminPanel() {
                       </button>
                       <button
                         className="btn danger"
-                        onClick={async () => {
+                        onClick={() => {
                           if (
                             confirm(
                               `ลบหมวด ${c.name}? สมาชิกในหมวดนี้จะยังอยู่แต่ไม่แสดงในหมวด`
                             )
-                          ) {
-                            const nextData = {
-                              ...data,
-                              categories: data.categories.filter(
+                          )
+                            setData((x: any) => ({
+                              ...x,
+                              categories: x.categories.filter(
                                 (a: any) => a.id !== c.id
                               ),
-                            };
-                            await persistData(
-                              nextData,
-                              `ลบหมวด ${c.name} และอัปเดตหน้าเว็บแล้ว`
-                            );
-                          }
+                            }));
                         }}
                       >
                         ลบ
@@ -1461,21 +1454,21 @@ export default function AdminPanel() {
                 </div>
                 <div
                   style={{
-                    fontSize: 16,
+                    fontSize: 19,
                     fontWeight: 700,
                     marginBottom: 4,
-                    ...(memberForm.nameFont
-                      ? { fontFamily: `${memberForm.nameFont}, sans-serif` }
-                      : {}),
-                    ...(memberForm.nameColor
-                      ? { color: memberForm.nameColor }
-                      : {}),
+                    ...nameStyle(memberForm, activeGradient),
                   }}
                 >
                   {memberForm.name || "ตัวอย่างชื่อ"}
                 </div>
                 <small style={{ color: "#aa999b", fontSize: 11 }}>
-                  ตัวอย่างรูปโปรไฟล์ กรอบ Discord และชื่อ
+                  ฟอนต์: {memberForm.nameFont || "ค่าเริ่มต้น"} ·{" "}
+                  {memberForm.nameThemeGradient
+                    ? "ไล่สีตามธีมเว็บ"
+                    : memberForm.nameColor && memberForm.nameColor2
+                      ? `ไล่สี ${memberForm.nameColor} → ${memberForm.nameColor2}`
+                      : memberForm.nameColor || "สีเดิมของธีม"}
                 </small>
               </div>
 
@@ -1501,7 +1494,7 @@ export default function AdminPanel() {
                     }
                   />
                 </label>
-                <label className="field">
+                <div className="field full">
                   <span>ฟอนต์ชื่อ (เฉพาะคนนี้)</span>
                   <select
                     value={memberForm.nameFont || ""}
@@ -1513,15 +1506,37 @@ export default function AdminPanel() {
                     }
                   >
                     <option value="">ใช้ฟอนต์หลักของเว็บ</option>
-                    {fonts.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
-                    ))}
+                    <optgroup label="🎮 ฟอนต์ 8-Bit / Pixel">
+                      {PIXEL_FONTS.map((f) => (
+                        <option key={f} value={f}>
+                          {f} (8-Bit)
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="✨ ฟอนต์ไทย & อังกฤษ">
+                      {GENERAL_FONTS.map((f) => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
-                </label>
+                  <div
+                    style={{
+                      marginTop: 6,
+                      padding: "10px 12px",
+                      borderRadius: 10,
+                      background: "rgba(255,255,255,0.04)",
+                      border: "1px dashed rgba(255,255,255,0.16)",
+                      fontSize: 16,
+                      ...nameStyle(memberForm, activeGradient),
+                    }}
+                  >
+                    ตัวอย่างก่อนบันทึก: {memberForm.name || "RUSSIA 8-BIT"}
+                  </div>
+                </div>
                 <label className="field color-field">
-                  <span>สีชื่อ (เฉพาะคนนี้)</span>
+                  <span>สีชื่อ สีที่ 1</span>
                   <div>
                     <input
                       type="color"
@@ -1548,6 +1563,48 @@ export default function AdminPanel() {
                       }
                     />
                   </div>
+                </label>
+                <label className="field color-field">
+                  <span>สีชื่อ สีที่ 2 (ใส่เพื่อให้ไล่สี)</span>
+                  <div>
+                    <input
+                      type="color"
+                      value={
+                        /^#[0-9a-f]{6}$/i.test(memberForm.nameColor2 || "")
+                          ? memberForm.nameColor2
+                          : "#38bdf8"
+                      }
+                      onChange={(e) =>
+                        setMemberForm((m: any) => ({
+                          ...m,
+                          nameColor2: e.target.value,
+                        }))
+                      }
+                    />
+                    <input
+                      value={memberForm.nameColor2 || ""}
+                      placeholder="ว่าง = สีเดียว"
+                      onChange={(e) =>
+                        setMemberForm((m: any) => ({
+                          ...m,
+                          nameColor2: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                </label>
+                <label className="check-row full">
+                  <input
+                    type="checkbox"
+                    checked={!!memberForm.nameThemeGradient}
+                    onChange={(e) =>
+                      setMemberForm((m: any) => ({
+                        ...m,
+                        nameThemeGradient: e.target.checked,
+                      }))
+                    }
+                  />{" "}
+                  ชื่อไล่สีตามธีมเว็บ (ทับสีด้านบน)
                 </label>
                 <div className="field">
                   <span>URL รูปโปรไฟล์</span>
@@ -1925,6 +1982,7 @@ export default function AdminPanel() {
                         )
                       : [...data.categories, categoryForm];
                     const nextData = { ...data, categories: nextCategories };
+                    setData(nextData);
                     setCategoryForm(null);
                     await persistData(
                       nextData,
