@@ -24,8 +24,24 @@ type LiveDiscordInfo = {
 };
 
 type AmbientEffectMode = "embers" | "snow" | "sakura" | "none";
+type StatusFilterMode = "all" | "online" | "playing";
 
 const LIKES_STORAGE_KEY = "rl_member_likes_v1";
+
+function isMemberOnline(m: any): boolean {
+  const st = String(m?.status || "").toLowerCase();
+  return Boolean(st && st !== "offline" && st !== "none");
+}
+
+function isMemberPlayingOrListening(m: any): boolean {
+  const st = String(m?.status || "").toLowerCase();
+  return Boolean(
+    m?._live?.gameName ||
+      m?._live?.spotify ||
+      st === "streaming" ||
+      st === "vr"
+  );
+}
 
 function getMemberCardBackground(m: any, fallbackBg: string): string {
   const c1 = (m?.cardColor || "").trim();
@@ -1494,7 +1510,7 @@ function DiscordDecoration({ preset }: { preset?: string }) {
           <polyline points="22,12 14,26 24,26 16,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
           <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
           <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
         </svg>
       );
     default:
@@ -1661,6 +1677,7 @@ export default function MemberDirectory({
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilterMode>("all");
   const [sortBy, setSortBy] = useState<"default" | "likes">("default");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [selectedCategoryName, setSelectedCategoryName] = useState("");
@@ -1670,6 +1687,11 @@ export default function MemberDirectory({
   const [copiedLink, setCopiedLink] = useState(false);
   const [savingImg, setSavingImg] = useState(false);
   const [savedImg, setSavedImg] = useState(false);
+
+  // เทียบการ์ด 2 ใบ (Card VS Compare)
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [isCompareMode, setIsCompareMode] = useState(false);
+  const [showCompareModal, setShowCompareModal] = useState(false);
 
   // เอฟเฟกต์ฉากหลัง (ละอองไฟ / หิมะ / ซากุระ / ปิด)
   const [effectMode, setEffectMode] = useState<AmbientEffectMode>(
@@ -1827,6 +1849,17 @@ export default function MemberDirectory({
     });
   }, [members, liveDiscordMap, extraLikes]);
 
+  // นับจำนวนคนออนไลน์สด และคนกำลังเล่นเกม/ฟังเพลง
+  const { onlineCount, playingCount } = useMemo(() => {
+    let online = 0;
+    let playing = 0;
+    for (const m of enrichedMembers) {
+      if (isMemberOnline(m)) online += 1;
+      if (isMemberPlayingOrListening(m)) playing += 1;
+    }
+    return { onlineCount: online, playingCount: playing };
+  }, [enrichedMembers]);
+
   // คำนวณอันดับ Top 3 ยอดหัวใจสูงสุด
   const topRankMap = useMemo(() => {
     const sorted = [...enrichedMembers]
@@ -1838,6 +1871,15 @@ export default function MemberDirectory({
     });
     return map;
   }, [enrichedMembers]);
+
+  // สมาชิก 2 คนที่ถูกเลือกมาเทียบการ์ด
+  const compareMembers = useMemo(() => {
+    return compareIds
+      .map((id) =>
+        enrichedMembers.find((m: any) => String(m.id) === String(id))
+      )
+      .filter(Boolean);
+  }, [compareIds, enrichedMembers]);
 
   // เปิดการ์ดอัตโนมัติถ้าเข้าผ่านลิงก์ ?member=...
   useEffect(() => {
@@ -1889,7 +1931,6 @@ export default function MemberDirectory({
       return;
     }
 
-    // หยุดเพลงพื้นหลังชั่วคราวถ้ามีเล่นอยู่
     if (typeof document !== "undefined") {
       const playingAudios = Array.from(
         document.querySelectorAll("audio")
@@ -1987,6 +2028,27 @@ export default function MemberDirectory({
     }
   }
 
+  function handleToggleCompare(memberId: string, e?: React.MouseEvent) {
+    if (e) e.stopPropagation();
+    const id = String(memberId);
+    setCompareIds((prev) => {
+      if (prev.includes(id)) {
+        const next = prev.filter((item) => item !== id);
+        if (next.length < 2) setShowCompareModal(false);
+        return next;
+      }
+      if (prev.length === 0) {
+        return [id];
+      }
+      if (prev.length === 1) {
+        setShowCompareModal(true);
+        return [prev[0], id];
+      }
+      setShowCompareModal(true);
+      return [prev[0], id];
+    });
+  }
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const filteredSections = useMemo(() => {
@@ -1998,6 +2060,13 @@ export default function MemberDirectory({
         const catMembers = enrichedMembers
           .filter((m: any) => {
             if (m.categoryId !== cat.id) return false;
+            if (statusFilter === "online" && !isMemberOnline(m)) return false;
+            if (
+              statusFilter === "playing" &&
+              !isMemberPlayingOrListening(m)
+            ) {
+              return false;
+            }
             if (!normalizedQuery) return true;
             const haystack = [
               m.name,
@@ -2007,6 +2076,8 @@ export default function MemberDirectory({
               m.statusText,
               m.cardTag,
               m.gameUid,
+              m._live?.gameName,
+              m._live?.spotify?.song,
               cat.name,
             ]
               .filter(Boolean)
@@ -2023,13 +2094,16 @@ export default function MemberDirectory({
         return { cat, members: catMembers };
       })
       .filter((sec: any) => {
-        if (normalizedQuery) return sec.members.length > 0;
+        if (normalizedQuery || statusFilter !== "all") {
+          return sec.members.length > 0;
+        }
         return true;
       });
   }, [
     categories,
     enrichedMembers,
     selectedCategory,
+    statusFilter,
     normalizedQuery,
     sortBy,
   ]);
@@ -2055,8 +2129,8 @@ export default function MemberDirectory({
         .filter(Boolean);
     }
     const items: string[] = [
-      `ยินดีต้อนรับสู่ทำเนียบสมาชิกอย่างเป็นทางการ · สมาชิกทั้งหมด ${members.length} คน`,
-      "แตะที่การ์ดสมาชิกเพื่อเปิดดูโปรไฟล์เต็ม พลิกดูด้านหลังการ์ด และกดบันทึกรูปได้เลย",
+      `ยินดีต้อนรับสู่ทำเนียบสมาชิก · ออนไลน์ตอนนี้ ${onlineCount} / ${members.length} คน`,
+      "กดปุ่ม VS บนการ์ดสมาชิก 2 ใบเพื่อเทียบพลังและความฮอตแบบตัวต่อตัวได้เลย!",
     ];
     const topMember = [...enrichedMembers].sort(
       (a: any, b: any) => (b._likes || 0) - (a._likes || 0)
@@ -2067,9 +2141,19 @@ export default function MemberDirectory({
       );
     }
     return items;
-  }, [announcements, announcementText, members.length, enrichedMembers]);
+  }, [
+    announcements,
+    announcementText,
+    onlineCount,
+    members.length,
+    enrichedMembers,
+  ]);
 
   function openMember(member: any, categoryName: string) {
+    if (isCompareMode) {
+      handleToggleCompare(String(member.id));
+      return;
+    }
     setClosing(false);
     setIsFlipped(false);
     setCopiedId(false);
@@ -2131,13 +2215,19 @@ export default function MemberDirectory({
   }
 
   useEffect(() => {
-    if (!selectedMemberId) return;
+    if (!selectedMemberId && !showCompareModal) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeMember();
+      if (e.key === "Escape") {
+        if (showCompareModal) {
+          setShowCompareModal(false);
+        } else {
+          closeMember();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedMemberId, closing]);
+  }, [selectedMemberId, showCompareModal, closing]);
 
   const modalHasBanner = Boolean(
     activeMember?.bannerUrl?.trim() || activeMember?.bannerColor?.trim()
@@ -2182,6 +2272,9 @@ export default function MemberDirectory({
     discordInviteUrl?.trim() || groupUrl?.trim()
   );
 
+  const memberA = compareMembers[0];
+  const memberB = compareMembers[1];
+
   return (
     <>
       <AmbientParticlesCanvas mode={effectMode} primaryColor={primaryColor} />
@@ -2190,6 +2283,10 @@ export default function MemberDirectory({
         @keyframes rlTickerScroll {
           0% { transform: translateX(0%); }
           100% { transform: translateX(-50%); }
+        }
+        @keyframes rlPulseDot {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.45; transform: scale(0.82); }
         }
         .rl-ticker-bar {
           max-width: 1120px;
@@ -2277,7 +2374,7 @@ export default function MemberDirectory({
           padding: 0 16px;
           display: flex;
           flex-direction: column;
-          gap: 12px;
+          gap: 11px;
           position: relative;
           z-index: 3;
         }
@@ -2293,7 +2390,7 @@ export default function MemberDirectory({
           display: flex;
           align-items: center;
           width: 100%;
-          max-width: 440px;
+          max-width: 410px;
         }
         .rl-search-input {
           width: 100%;
@@ -2313,7 +2410,7 @@ export default function MemberDirectory({
           box-shadow: 0 0 0 3px ${primaryColor}26;
         }
         .rl-sort-btn {
-          padding: 11px 16px;
+          padding: 11px 15px;
           border-radius: 999px;
           border: 1px solid;
           font-size: 12px;
@@ -2323,10 +2420,41 @@ export default function MemberDirectory({
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          transition: transform 0.16s ease, box-shadow 0.16s ease;
+          transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
         }
         .rl-sort-btn:hover {
           transform: translateY(-1px);
+        }
+        .rl-live-bar {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .rl-status-pill {
+          padding: 6px 13px;
+          border-radius: 999px;
+          border: 1px solid;
+          font-size: 12px;
+          font-weight: 700;
+          color: #f8fafc;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+        }
+        .rl-status-pill:hover {
+          transform: translateY(-1px);
+        }
+        .rl-online-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: #22c55e;
+          box-shadow: 0 0 8px #22c55e;
+          animation: rlPulseDot 1.8s ease-in-out infinite;
         }
         .rl-cat-pills {
           display: flex;
@@ -2364,6 +2492,10 @@ export default function MemberDirectory({
         .member-clickable:active {
           transform: scale(0.97);
         }
+        .member.member-vs-selected {
+          outline: 2.5px solid ${primaryColor};
+          outline-offset: 2px;
+        }
         .rl-holo-shine {
           position: absolute;
           inset: 0;
@@ -2395,16 +2527,43 @@ export default function MemberDirectory({
           box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
           pointer-events: none;
         }
+        .rl-top-right-actions {
+          position: absolute;
+          top: 10px;
+          right: 10px;
+          z-index: 7;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+        }
         @keyframes rlHeartPop {
           0% { transform: scale(1); }
           45% { transform: scale(1.36); }
           100% { transform: scale(1); }
         }
+        .rl-vs-pill {
+          padding: 4px 8px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(10, 12, 18, 0.72);
+          backdrop-filter: blur(6px);
+          color: #cbd5e1;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 0.05em;
+          cursor: pointer;
+          transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+        }
+        .rl-vs-pill:hover {
+          transform: scale(1.07);
+          color: #ffffff;
+          border-color: rgba(255, 255, 255, 0.45);
+        }
+        .rl-vs-pill.is-picked {
+          color: #ffffff;
+          border-color: rgba(255, 255, 255, 0.5);
+        }
         .rl-like-pill {
-          position: absolute;
-          top: 10px;
-          right: 10px;
-          z-index: 7;
           padding: 4px 9px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.18);
@@ -2526,7 +2685,7 @@ export default function MemberDirectory({
           background: var(--member-solid-bg, #0e1016);
           pointer-events: none;
         }
-        .member.member-animated-border > *:not(.rl-corner-tag):not(.rl-holo-shine):not(.rl-like-pill) {
+        .member.member-animated-border > *:not(.rl-corner-tag):not(.rl-holo-shine):not(.rl-top-right-actions) {
           position: relative;
           z-index: 2;
         }
@@ -2575,6 +2734,7 @@ export default function MemberDirectory({
           justify-content: center;
           padding: 18px 14px;
           perspective: 1200px;
+          overflow-y: auto;
           animation: rlBackdropFadeIn 0.24s ease forwards;
         }
         .rl-fly-overlay.is-closing {
@@ -2745,6 +2905,71 @@ export default function MemberDirectory({
           background: rgba(255, 255, 255, 0.14);
           transform: translateY(-1px);
         }
+        .rl-vs-dock {
+          position: fixed;
+          left: 50%;
+          bottom: 58px;
+          transform: translateX(-50%);
+          z-index: 45;
+          width: calc(100% - 24px);
+          max-width: 520px;
+          padding: 10px 14px;
+          border-radius: 999px;
+          background: rgba(11, 13, 21, 0.92);
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          backdrop-filter: blur(12px);
+          box-shadow: 0 16px 40px rgba(0, 0, 0, 0.68);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .rl-vs-slot {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          min-width: 0;
+          flex: 1;
+        }
+        .rl-vs-modal-box {
+          width: 100%;
+          max-width: 720px;
+          border-radius: 24px;
+          border: 1.5px solid rgba(255, 255, 255, 0.18);
+          background: #0c0e15;
+          box-shadow: 0 32px 80px rgba(0, 0, 0, 0.85);
+          padding: 18px 16px 20px;
+          position: relative;
+          animation: rlCardFlyIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .rl-vs-duel-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+          gap: 10px;
+          align-items: stretch;
+        }
+        .rl-vs-fighter {
+          border-radius: 18px;
+          border: 1.5px solid;
+          padding: 0 12px 14px;
+          text-align: center;
+          position: relative;
+          overflow: hidden;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+        .rl-vs-stat-row {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 108px minmax(0, 1fr);
+          gap: 8px;
+          align-items: center;
+          padding: 8px 10px;
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.04);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          font-size: 12px;
+        }
         .rl-effect-switcher {
           position: fixed;
           right: 14px;
@@ -2876,7 +3101,7 @@ export default function MemberDirectory({
               className="rl-search-input"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ค้นหาชื่อสมาชิก, ตำแหน่ง, Bio หรือ Discord ID..."
+              placeholder="ค้นหาชื่อสมาชิก, ตำแหน่ง, เกมที่เล่น หรือ Discord ID..."
               style={{
                 background: cardBg,
                 borderColor: cardBorderColor,
@@ -2924,7 +3149,97 @@ export default function MemberDirectory({
                 sortBy === "likes" ? `0 6px 18px ${primaryColor}33` : "none",
             }}
           >
-            <span>{sortBy === "likes" ? "🔥 เรียงตามยอดหัวใจ" : "⇅ เรียงตามปกติ"}</span>
+            <span>
+              {sortBy === "likes" ? "🔥 เรียงตามยอดหัวใจ" : "⇅ เรียงตามปกติ"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="rl-sort-btn"
+            onClick={() => {
+              if (compareIds.length === 2) {
+                setShowCompareModal(true);
+              } else {
+                setIsCompareMode((prev) => !prev);
+              }
+            }}
+            style={{
+              background:
+                isCompareMode || compareIds.length > 0 ? gradient : cardBg,
+              borderColor:
+                isCompareMode || compareIds.length > 0
+                  ? "rgba(255,255,255,0.4)"
+                  : cardBorderColor,
+              boxShadow:
+                isCompareMode || compareIds.length > 0
+                  ? `0 6px 18px ${primaryColor}33`
+                  : "none",
+            }}
+          >
+            <span>
+              ⚔️ เทียบการ์ด
+              {compareIds.length > 0 ? ` (${compareIds.length}/2)` : ""}
+            </span>
+          </button>
+        </div>
+
+        {/* แถบตัวนับและกรองคนออนไลน์สด */}
+        <div className="rl-live-bar">
+          <button
+            type="button"
+            className="rl-status-pill"
+            onClick={() => setStatusFilter("all")}
+            style={{
+              background: statusFilter === "all" ? gradient : cardBg,
+              borderColor:
+                statusFilter === "all"
+                  ? "rgba(255,255,255,0.35)"
+                  : cardBorderColor,
+            }}
+          >
+            <span>สมาชิกทั้งหมด ({members.length})</span>
+          </button>
+
+          <button
+            type="button"
+            className="rl-status-pill"
+            onClick={() =>
+              setStatusFilter((prev) => (prev === "online" ? "all" : "online"))
+            }
+            style={{
+              background:
+                statusFilter === "online"
+                  ? "rgba(34, 197, 94, 0.24)"
+                  : cardBg,
+              borderColor:
+                statusFilter === "online" ? "#22c55e" : cardBorderColor,
+            }}
+          >
+            <span className="rl-online-dot" />
+            <span>
+              ออนไลน์ {onlineCount} / {members.length} คน
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="rl-status-pill"
+            onClick={() =>
+              setStatusFilter((prev) =>
+                prev === "playing" ? "all" : "playing"
+              )
+            }
+            style={{
+              background:
+                statusFilter === "playing"
+                  ? "rgba(56, 189, 248, 0.24)"
+                  : cardBg,
+              borderColor:
+                statusFilter === "playing" ? "#38bdf8" : cardBorderColor,
+            }}
+          >
+            <span>🎮 กำลังเล่น / ฟังเพลง ({playingCount})</span>
           </button>
         </div>
 
@@ -2947,7 +3262,7 @@ export default function MemberDirectory({
                     : "none",
               }}
             >
-              <span>ทั้งหมด</span>
+              <span>ทุกหมวดหมู่</span>
               <span
                 style={{
                   fontSize: 10,
@@ -3000,7 +3315,10 @@ export default function MemberDirectory({
         ) : null}
       </div>
 
-      {totalMatched === 0 && (normalizedQuery || selectedCategory !== "all") ? (
+      {totalMatched === 0 &&
+      (normalizedQuery ||
+        selectedCategory !== "all" ||
+        statusFilter !== "all") ? (
         <div
           style={{
             maxWidth: 460,
@@ -3015,16 +3333,17 @@ export default function MemberDirectory({
           }}
         >
           <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
-            ไม่พบสมาชิกที่ค้นหา
+            ไม่พบสมาชิกตามตัวกรองที่เลือก
           </div>
           <div style={{ fontSize: 13, color: mutedColor, marginBottom: 14 }}>
-            ลองค้นหาด้วยคำอื่น หรือกดปุ่มด้านล่างเพื่อแสดงสมาชิกทั้งหมด
+            ลองล้างตัวกรองสถานะออนไลน์หรือค้นหาด้วยคำอื่น
           </div>
           <button
             type="button"
             onClick={() => {
               setSearchQuery("");
               setSelectedCategory("all");
+              setStatusFilter("all");
             }}
             style={{
               padding: "8px 18px",
@@ -3086,12 +3405,16 @@ export default function MemberDirectory({
                 const rank = topRankMap[String(m.id)];
                 const isLiked = Boolean(likedIds[String(m.id)]);
                 const isPop = justLikedId === String(m.id);
+                const vsIndex = compareIds.indexOf(String(m.id));
+                const isPickedVs = vsIndex !== -1;
 
                 return (
                   <article
                     className={`member member-clickable${
                       hasGlow ? " member-has-glow" : ""
-                    }${hasAnimatedBorder ? " member-animated-border" : ""}`}
+                    }${hasAnimatedBorder ? " member-animated-border" : ""}${
+                      isPickedVs ? " member-vs-selected" : ""
+                    }`}
                     key={m.id}
                     role="button"
                     tabIndex={0}
@@ -3148,21 +3471,39 @@ export default function MemberDirectory({
                       </span>
                     ) : null}
 
-                    {/* ปุ่มกดหัวใจมุมขวาบน */}
-                    <button
-                      type="button"
-                      className={`rl-like-pill${isLiked ? " is-liked" : ""}${
-                        isPop ? " is-pop" : ""
-                      }`}
-                      onClick={(e) => handleToggleLike(String(m.id), e)}
-                      aria-label={`กดหัวใจให้ ${m.name}`}
-                      title="กดหัวใจให้สมาชิก"
-                    >
-                      <span style={{ color: isLiked ? "#fb7185" : "#f43f5e" }}>
-                        {isLiked ? "♥" : "♡"}
-                      </span>
-                      <span>{m._likes || 0}</span>
-                    </button>
+                    {/* ปุ่ม VS + ปุ่มกดหัวใจมุมขวาบน */}
+                    <div className="rl-top-right-actions">
+                      <button
+                        type="button"
+                        className={`rl-vs-pill${
+                          isPickedVs ? " is-picked" : ""
+                        }`}
+                        onClick={(e) => handleToggleCompare(String(m.id), e)}
+                        title="เลือกการ์ดนี้เพื่อเปรียบเทียบ VS"
+                        style={{
+                          background: isPickedVs ? gradient : undefined,
+                        }}
+                      >
+                        {isPickedVs ? `VS #${vsIndex + 1}` : "VS"}
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`rl-like-pill${isLiked ? " is-liked" : ""}${
+                          isPop ? " is-pop" : ""
+                        }`}
+                        onClick={(e) => handleToggleLike(String(m.id), e)}
+                        aria-label={`กดหัวใจให้ ${m.name}`}
+                        title="กดหัวใจให้สมาชิก"
+                      >
+                        <span
+                          style={{ color: isLiked ? "#fb7185" : "#f43f5e" }}
+                        >
+                          {isLiked ? "♥" : "♡"}
+                        </span>
+                        <span>{m._likes || 0}</span>
+                      </button>
+                    </div>
 
                     {hasBanner ? (
                       <div
@@ -3287,7 +3628,12 @@ export default function MemberDirectory({
                         }}
                       >
                         <span>🎵</span>
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                        <span
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
                           {m._live.spotify.song}
                         </span>
                       </div>
@@ -3301,7 +3647,12 @@ export default function MemberDirectory({
                         }}
                       >
                         <span>🎮</span>
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                        <span
+                          style={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
                           {m._live.gameName}
                         </span>
                       </div>
@@ -3359,6 +3710,148 @@ export default function MemberDirectory({
         ))}
       </div>
 
+      {/* แถบลอยด้านล่างสำหรับเลือกการ์ดเทียบ VS */}
+      {isCompareMode || compareIds.length > 0 ? (
+        <div className="rl-vs-dock">
+          <div className="rl-vs-slot">
+            {memberA ? (
+              <>
+                <img
+                  src={
+                    memberA.avatarUrl ||
+                    "https://placehold.co/80x80/14161e/ffffff?text=1"
+                  }
+                  alt={memberA.name}
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: "50%",
+                    objectFit: "cover",
+                    border: `1.5px solid ${primaryColor}`,
+                    flexShrink: 0,
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "#fff",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {memberA.name}
+                </span>
+              </>
+            ) : (
+              <span style={{ fontSize: 11.5, color: mutedColor }}>
+                เลือกการ์ดใบที่ 1
+              </span>
+            )}
+          </div>
+
+          <span
+            style={{
+              fontSize: 11,
+              fontWeight: 900,
+              padding: "3px 8px",
+              borderRadius: 999,
+              background: gradient,
+              color: "#fff",
+              flexShrink: 0,
+            }}
+          >
+            VS
+          </span>
+
+          <div className="rl-vs-slot" style={{ justifyContent: "flex-end" }}>
+            {memberB ? (
+              <>
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "#fff",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {memberB.name}
+                </span>
+                <img
+                  src={
+                    memberB.avatarUrl ||
+                    "https://placehold.co/80x80/14161e/ffffff?text=2"
+                  }
+                  alt={memberB.name}
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: "50%",
+                    objectFit: "cover",
+                    border: `1.5px solid ${primaryColor}`,
+                    flexShrink: 0,
+                  }}
+                />
+              </>
+            ) : (
+              <span style={{ fontSize: 11.5, color: mutedColor }}>
+                เลือกใบที่ 2
+              </span>
+            )}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+            {compareMembers.length === 2 ? (
+              <button
+                type="button"
+                onClick={() => setShowCompareModal(true)}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: 999,
+                  border: "none",
+                  background: gradient,
+                  color: "#fff",
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                เทียบเลย
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => {
+                setCompareIds([]);
+                setIsCompareMode(false);
+                setShowCompareModal(false);
+              }}
+              aria-label="ปิดโหมดเทียบการ์ด"
+              style={{
+                width: 26,
+                height: 26,
+                borderRadius: "50%",
+                border: "1px solid rgba(255,255,255,0.2)",
+                background: "rgba(255,255,255,0.08)",
+                color: "#fff",
+                fontSize: 11,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {/* ปุ่มเลือกเอฟเฟกต์ฉากหลังมุมขวาล่าง */}
       <div className="rl-effect-switcher" aria-label="เลือกเอฟเฟกต์ฉากหลัง">
         {(
@@ -3385,6 +3878,451 @@ export default function MemberDirectory({
           );
         })}
       </div>
+
+      {/* หน้าต่างเทียบการ์ด 2 ใบ (VS Comparison Modal) */}
+      {showCompareModal && memberA && memberB ? (
+        <div
+          className="rl-fly-overlay"
+          onClick={() => setShowCompareModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="เปรียบเทียบการ์ดสมาชิก"
+        >
+          <div
+            className="rl-vs-modal-box"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="rl-fly-close-x"
+              onClick={() => setShowCompareModal(false)}
+              aria-label="ปิดหน้าต่างเทียบการ์ด"
+            >
+              ✕
+            </button>
+
+            <div
+              style={{
+                textAlign: "center",
+                fontSize: 13,
+                fontWeight: 800,
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                marginBottom: 14,
+                backgroundImage: gradient,
+                backgroundClip: "text",
+                color: "transparent",
+              }}
+            >
+              ⚔️ CARD VS COMPARISON
+            </div>
+
+            <div className="rl-vs-duel-grid">
+              {[memberA, memberB].map((fighter: any, sideIdx: number) => {
+                const fBg = getSolidCardFill(fighter, cardBg);
+                const fBorder =
+                  fighter.cardBorderColor?.trim() || cardBorderColor;
+                const fCat =
+                  categories.find((c: any) => c.id === fighter.categoryId)
+                    ?.name || "";
+                const fHasBanner = Boolean(
+                  fighter.bannerUrl?.trim() || fighter.bannerColor?.trim()
+                );
+                const fLiked = Boolean(likedIds[String(fighter.id)]);
+
+                return (
+                  <React.Fragment key={fighter.id}>
+                    {sideIdx === 1 ? (
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 8,
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: 38,
+                            height: 38,
+                            borderRadius: "50%",
+                            background: gradient,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontSize: 13,
+                            fontWeight: 900,
+                            color: "#fff",
+                            boxShadow: `0 0 20px ${primaryColor}66`,
+                          }}
+                        >
+                          VS
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCompareIds((prev) =>
+                              prev.length === 2 ? [prev[1], prev[0]] : prev
+                            )
+                          }
+                          title="สลับฝั่งซ้าย-ขวา"
+                          style={{
+                            padding: "4px 8px",
+                            borderRadius: 999,
+                            border: "1px solid rgba(255,255,255,0.18)",
+                            background: "rgba(255,255,255,0.08)",
+                            color: "#e2e8f0",
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          ⇄
+                        </button>
+                      </div>
+                    ) : null}
+
+                    <div
+                      className="rl-vs-fighter"
+                      style={{
+                        background: fBg,
+                        borderColor: fBorder,
+                      }}
+                    >
+                      <div>
+                        {fHasBanner ? (
+                          <div
+                            style={{
+                              width: "calc(100% + 24px)",
+                              marginLeft: -12,
+                              marginRight: -12,
+                              height: 64,
+                              background:
+                                fighter.bannerColor?.trim() ||
+                                "linear-gradient(120deg, #1e293b, #0f172a)",
+                              overflow: "hidden",
+                            }}
+                          >
+                            {fighter.bannerUrl?.trim() ? (
+                              <img
+                                src={fighter.bannerUrl.trim()}
+                                alt=""
+                                style={{
+                                  width: "100%",
+                                  height: "100%",
+                                  objectFit: "cover",
+                                }}
+                              />
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        <div
+                          style={{
+                            position: "relative",
+                            width: 68,
+                            height: 68,
+                            margin: fHasBanner
+                              ? "-34px auto 8px"
+                              : "14px auto 8px",
+                          }}
+                        >
+                          <img
+                            src={
+                              fighter.avatarUrl ||
+                              "https://placehold.co/160x160/14161e/ffffff?text=R"
+                            }
+                            alt={fighter.name}
+                            style={{
+                              width: "100%",
+                              height: "100%",
+                              borderRadius: "50%",
+                              objectFit: "cover",
+                              border: `2px solid ${avatarBorderColor}`,
+                            }}
+                          />
+                          {fighter.avatarDecorationPreset &&
+                          fighter.avatarDecorationPreset !== "none" ? (
+                            <div
+                              style={{
+                                position: "absolute",
+                                top: "50%",
+                                left: "50%",
+                                width: "126%",
+                                height: "126%",
+                                transform: "translate(-50%, -50%)",
+                                pointerEvents: "none",
+                              }}
+                            >
+                              <DiscordDecoration
+                                preset={fighter.avatarDecorationPreset}
+                              />
+                            </div>
+                          ) : null}
+                          <MemberStatusBadge
+                            status={fighter.status}
+                            statusText={fighter.statusText}
+                            statusIconUrl={fighter.statusIconUrl}
+                            statusColor={fighter.statusColor}
+                            cutoutColor={fBg}
+                            size={20}
+                          />
+                        </div>
+
+                        <div
+                          style={{
+                            fontSize: 16,
+                            fontWeight: 800,
+                            lineHeight: 1.2,
+                            marginBottom: 4,
+                            ...nameStyle(fighter, gradient),
+                          }}
+                        >
+                          {fighter.name}
+                        </div>
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "center",
+                            marginBottom: 4,
+                          }}
+                        >
+                          <MemberBadges badges={fighter.badges} size={17} />
+                        </div>
+
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            color: roleColor || primaryColor,
+                          }}
+                        >
+                          {fighter.title || fCat}
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          marginTop: 10,
+                          display: "flex",
+                          justifyContent: "center",
+                          gap: 6,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="rl-action-chip"
+                          onClick={() => handleToggleLike(String(fighter.id))}
+                          style={{
+                            borderColor: fLiked
+                              ? "#fb7185"
+                              : "rgba(255,255,255,0.2)",
+                            background: fLiked
+                              ? "rgba(244,63,94,0.25)"
+                              : "rgba(255,255,255,0.08)",
+                          }}
+                        >
+                          <span style={{ color: "#fb7185" }}>
+                            {fLiked ? "♥" : "♡"}
+                          </span>
+                          <span>{fighter._likes || 0}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="rl-action-chip"
+                          onClick={() => {
+                            setShowCompareModal(false);
+                            setSelectedMemberId(String(fighter.id));
+                            setSelectedCategoryName(fCat);
+                          }}
+                        >
+                          <span>เปิดการ์ด</span>
+                        </button>
+                      </div>
+                    </div>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+
+            {/* ตารางเทียบค่าพลังแบบแถวต่อแถว */}
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 7,
+                marginTop: 14,
+              }}
+            >
+              {/* ยอดหัวใจ */}
+              <div className="rl-vs-stat-row">
+                <div
+                  style={{
+                    textAlign: "left",
+                    fontWeight: 800,
+                    color:
+                      (memberA._likes || 0) >= (memberB._likes || 0) &&
+                      (memberA._likes || 0) > 0
+                        ? "#fbbf24"
+                        : "#f8fafc",
+                  }}
+                >
+                  ♥ {memberA._likes || 0}{" "}
+                  {(memberA._likes || 0) > (memberB._likes || 0) ? "👑" : ""}
+                </div>
+                <div
+                  style={{
+                    textAlign: "center",
+                    fontSize: 11,
+                    color: mutedColor,
+                    fontWeight: 700,
+                  }}
+                >
+                  ยอดหัวใจ
+                </div>
+                <div
+                  style={{
+                    textAlign: "right",
+                    fontWeight: 800,
+                    color:
+                      (memberB._likes || 0) >= (memberA._likes || 0) &&
+                      (memberB._likes || 0) > 0
+                        ? "#fbbf24"
+                        : "#f8fafc",
+                  }}
+                >
+                  {(memberB._likes || 0) > (memberA._likes || 0) ? "👑 " : ""}♥{" "}
+                  {memberB._likes || 0}
+                </div>
+              </div>
+
+              {/* สถานะออนไลน์ */}
+              <div className="rl-vs-stat-row">
+                <div style={{ textAlign: "left", color: "#e2e8f0" }}>
+                  {getStatusLabel(memberA.status, memberA.statusText) ||
+                    "ไม่ออนไลน์"}
+                </div>
+                <div
+                  style={{
+                    textAlign: "center",
+                    fontSize: 11,
+                    color: mutedColor,
+                    fontWeight: 700,
+                  }}
+                >
+                  สถานะสด
+                </div>
+                <div style={{ textAlign: "right", color: "#e2e8f0" }}>
+                  {getStatusLabel(memberB.status, memberB.statusText) ||
+                    "ไม่ออนไลน์"}
+                </div>
+              </div>
+
+              {/* กิจกรรมสด */}
+              <div className="rl-vs-stat-row">
+                <div
+                  style={{
+                    textAlign: "left",
+                    color: "#bae6fd",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {memberA._live?.spotify
+                    ? `🎵 ${memberA._live.spotify.song}`
+                    : memberA._live?.gameName
+                    ? `🎮 ${memberA._live.gameName}`
+                    : "-"}
+                </div>
+                <div
+                  style={{
+                    textAlign: "center",
+                    fontSize: 11,
+                    color: mutedColor,
+                    fontWeight: 700,
+                  }}
+                >
+                  กำลังเล่น/ฟัง
+                </div>
+                <div
+                  style={{
+                    textAlign: "right",
+                    color: "#bae6fd",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {memberB._live?.spotify
+                    ? `🎵 ${memberB._live.spotify.song}`
+                    : memberB._live?.gameName
+                    ? `🎮 ${memberB._live.gameName}`
+                    : "-"}
+                </div>
+              </div>
+
+              {/* จำนวนตราประดับ */}
+              <div className="rl-vs-stat-row">
+                <div style={{ textAlign: "left", fontWeight: 700 }}>
+                  {Array.isArray(memberA.badges) ? memberA.badges.length : 0}{" "}
+                  ตรา
+                </div>
+                <div
+                  style={{
+                    textAlign: "center",
+                    fontSize: 11,
+                    color: mutedColor,
+                    fontWeight: 700,
+                  }}
+                >
+                  ตราประดับ
+                </div>
+                <div style={{ textAlign: "right", fontWeight: 700 }}>
+                  {Array.isArray(memberB.badges) ? memberB.badges.length : 0}{" "}
+                  ตรา
+                </div>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                gap: 8,
+                marginTop: 14,
+              }}
+            >
+              <button
+                type="button"
+                className="rl-action-chip"
+                onClick={() => {
+                  setCompareIds([]);
+                  setIsCompareMode(false);
+                  setShowCompareModal(false);
+                }}
+              >
+                ล้างคู่เทียบ
+              </button>
+              <button
+                type="button"
+                className="rl-action-chip"
+                onClick={() => setShowCompareModal(false)}
+                style={{
+                  background: gradient,
+                  borderColor: "rgba(255,255,255,0.28)",
+                }}
+              >
+                ปิดหน้าต่างเทียบ
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {activeMember && (
         <div
@@ -3878,9 +4816,7 @@ export default function MemberDirectory({
                   <button
                     type="button"
                     className="rl-action-chip"
-                    onClick={() =>
-                      handleToggleLike(String(activeMember.id))
-                    }
+                    onClick={() => handleToggleLike(String(activeMember.id))}
                     style={{
                       borderColor: likedIds[String(activeMember.id)]
                         ? "#fb7185"
@@ -3894,6 +4830,18 @@ export default function MemberDirectory({
                       {likedIds[String(activeMember.id)] ? "♥" : "♡"}
                     </span>
                     <span>{activeMember._likes || 0}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="rl-action-chip"
+                    onClick={() => {
+                      const id = String(activeMember.id);
+                      closeMember();
+                      handleToggleCompare(id);
+                    }}
+                  >
+                    <span>⚔️ เทียบ VS</span>
                   </button>
 
                   <button
