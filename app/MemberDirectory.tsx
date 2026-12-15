@@ -28,6 +28,89 @@ type StatusFilterMode = "all" | "online" | "playing";
 
 const LIKES_STORAGE_KEY = "rl_member_likes_v1";
 
+function getMemberKey(m: any, fallbackIndex?: number): string {
+  const raw = m?.id ?? m?._id ?? m?.uid ?? m?.discordId ?? m?.slug;
+  if (raw !== undefined && raw !== null && String(raw).trim() !== "") {
+    return String(raw).trim();
+  }
+  return fallbackIndex !== undefined
+    ? `member-${fallbackIndex}`
+    : String(m?.name || "member");
+}
+
+function resolveMemberAvatar(m: any): string {
+  const candidates = [
+    m?.avatarUrl,
+    m?._live?.avatarUrl,
+    m?.avatar,
+    m?.imageUrl,
+    m?.image,
+    m?.photoUrl,
+    m?.photo,
+    m?.profileImage,
+    m?.iconUrl,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim().length > 0) {
+      return c.trim();
+    }
+  }
+  return "";
+}
+
+function MemberAvatarImage({
+  member,
+  gradient,
+  className,
+  style,
+  fontSize = 32,
+}: {
+  member: any;
+  gradient: string;
+  className?: string;
+  style?: React.CSSProperties;
+  fontSize?: number;
+}) {
+  const src = resolveMemberAvatar(member);
+  const [failedSrc, setFailedSrc] = useState<string>("");
+
+  const showImg = Boolean(src) && failedSrc !== src;
+  const initial = (member?.name || "?").trim().charAt(0).toUpperCase() || "?";
+
+  if (showImg) {
+    return (
+      <img
+        className={className}
+        src={src}
+        alt={member?.name || "Member"}
+        referrerPolicy="no-referrer"
+        onError={() => setFailedSrc(src)}
+        style={style}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={className}
+      aria-label={member?.name || "Member"}
+      style={{
+        ...style,
+        background: gradient || "linear-gradient(135deg, #38bdf8, #a855f7)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        color: "#ffffff",
+        fontWeight: 800,
+        fontSize,
+        userSelect: "none",
+      }}
+    >
+      {initial}
+    </div>
+  );
+}
+
 function isMemberOnline(m: any): boolean {
   const st = String(m?.status || "").toLowerCase();
   return Boolean(st && st !== "offline" && st !== "none");
@@ -644,7 +727,7 @@ async function downloadMemberCardImage(
     fallbackBadgeImgs,
     socialIconImgs,
   ] = await Promise.all([
-    loadSafeImage(m?.avatarUrl),
+    loadSafeImage(resolveMemberAvatar(m)),
     loadSafeImage(m?.bannerUrl),
     loadSafeImage(m?.avatarDecorationUrl),
     !m?.avatarDecorationUrl &&
@@ -1815,15 +1898,19 @@ export default function MemberDirectory({
 
   // ผสานข้อมูลสมาชิกกับสถานะ Discord เรียลไทม์และยอดหัวใจ
   const enrichedMembers = useMemo(() => {
-    return members.map((m: any) => {
+    return members.map((m: any, idx: number) => {
+      const memberKey = getMemberKey(m, idx);
       const did = (m?.discordId || "").trim();
       const live = did ? liveDiscordMap[did] : undefined;
       const baseLikes = Number(m?.likes) || 0;
-      const totalLikes = baseLikes + (extraLikes[String(m.id)] || 0);
+      const totalLikes = baseLikes + (extraLikes[memberKey] || 0);
+      const existingAvatar = resolveMemberAvatar(m);
 
       if (!live) {
         return {
           ...m,
+          _key: memberKey,
+          avatarUrl: existingAvatar || m?.avatarUrl || "",
           _likes: totalLikes,
           _live: null,
         };
@@ -1835,12 +1922,15 @@ export default function MemberDirectory({
         (live.gameName ? `กำลังเล่น ${live.gameName}` : "") ||
         m.statusText;
 
+      const resolvedAvatar =
+        m.useDiscordAvatar || !existingAvatar
+          ? live.avatarUrl || existingAvatar
+          : existingAvatar;
+
       return {
         ...m,
-        avatarUrl:
-          m.useDiscordAvatar || !m.avatarUrl?.trim()
-            ? live.avatarUrl || m.avatarUrl
-            : m.avatarUrl,
+        _key: memberKey,
+        avatarUrl: resolvedAvatar || "",
         status: live.discordStatus,
         statusText: liveText,
         _likes: totalLikes,
@@ -1867,7 +1957,7 @@ export default function MemberDirectory({
       .sort((a: any, b: any) => b._likes - a._likes);
     const map: Record<string, number> = {};
     sorted.slice(0, 3).forEach((m: any, idx: number) => {
-      map[String(m.id)] = idx + 1;
+      map[m._key] = idx + 1;
     });
     return map;
   }, [enrichedMembers]);
@@ -1876,7 +1966,7 @@ export default function MemberDirectory({
   const compareMembers = useMemo(() => {
     return compareIds
       .map((id) =>
-        enrichedMembers.find((m: any) => String(m.id) === String(id))
+        enrichedMembers.find((m: any) => m._key === String(id))
       )
       .filter(Boolean);
   }, [compareIds, enrichedMembers]);
@@ -1887,20 +1977,19 @@ export default function MemberDirectory({
     const params = new URLSearchParams(window.location.search);
     const targetId = params.get("member");
     if (!targetId) return;
-    const found = members.find((m: any) => String(m.id) === targetId);
+    const found = enrichedMembers.find((m: any) => m._key === targetId);
     if (found) {
       deepLinkHandled.current = true;
       const cat = categories.find((c: any) => c.id === found.categoryId);
-      setSelectedMemberId(String(found.id));
+      setSelectedMemberId(found._key);
       setSelectedCategoryName(cat?.name || "");
     }
-  }, [members, categories]);
+  }, [enrichedMembers, categories]);
 
   const activeMember = useMemo(() => {
     if (!selectedMemberId) return null;
     return (
-      enrichedMembers.find((m: any) => String(m.id) === selectedMemberId) ||
-      null
+      enrichedMembers.find((m: any) => m._key === selectedMemberId) || null
     );
   }, [enrichedMembers, selectedMemberId]);
 
@@ -1972,7 +2061,7 @@ export default function MemberDirectory({
       }
     };
   }, [
-    activeMember?.id,
+    activeMember?._key,
     activeMember?.cardSongUrl,
     activeMember?.songUrl,
     activeMember?.musicUrl,
@@ -1995,9 +2084,9 @@ export default function MemberDirectory({
     }
   }
 
-  function handleToggleLike(memberId: string, e?: React.MouseEvent) {
+  function handleToggleLike(memberKey: string, e?: React.MouseEvent) {
     if (e) e.stopPropagation();
-    const id = String(memberId);
+    const id = String(memberKey);
     const alreadyLiked = Boolean(likedIds[id]);
     const nextLiked = { ...likedIds, [id]: !alreadyLiked };
     const currentExtra = extraLikes[id] || 0;
@@ -2028,9 +2117,9 @@ export default function MemberDirectory({
     }
   }
 
-  function handleToggleCompare(memberId: string, e?: React.MouseEvent) {
+  function handleToggleCompare(memberKey: string, e?: React.MouseEvent) {
     if (e) e.stopPropagation();
-    const id = String(memberId);
+    const id = String(memberKey);
     setCompareIds((prev) => {
       if (prev.includes(id)) {
         const next = prev.filter((item) => item !== id);
@@ -2151,7 +2240,7 @@ export default function MemberDirectory({
 
   function openMember(member: any, categoryName: string) {
     if (isCompareMode) {
-      handleToggleCompare(String(member.id));
+      handleToggleCompare(member._key);
       return;
     }
     setClosing(false);
@@ -2159,7 +2248,7 @@ export default function MemberDirectory({
     setCopiedId(false);
     setCopiedLink(false);
     setSavedImg(false);
-    setSelectedMemberId(String(member.id));
+    setSelectedMemberId(member._key);
     setSelectedCategoryName(categoryName);
   }
 
@@ -2173,9 +2262,9 @@ export default function MemberDirectory({
     }, 220);
   }
 
-  async function copyShareLink(memberId: string) {
+  async function copyShareLink(memberKey: string) {
     if (typeof window === "undefined") return;
-    const shareUrl = `${window.location.origin}${window.location.pathname}?member=${encodeURIComponent(memberId)}`;
+    const shareUrl = `${window.location.origin}${window.location.pathname}?member=${encodeURIComponent(memberKey)}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
     } catch {
@@ -2264,7 +2353,7 @@ export default function MemberDirectory({
   const modalShareUrl =
     typeof window !== "undefined" && activeMember
       ? `${window.location.origin}${window.location.pathname}?member=${encodeURIComponent(
-          String(activeMember.id)
+          activeMember._key
         )}`
       : "";
 
@@ -3402,10 +3491,10 @@ export default function MemberDirectory({
                 const cornerTag = (m.cardTag || "").trim();
                 const cornerTagBg =
                   (m.cardTagColor || "").trim() || primaryColor || "#ef4444";
-                const rank = topRankMap[String(m.id)];
-                const isLiked = Boolean(likedIds[String(m.id)]);
-                const isPop = justLikedId === String(m.id);
-                const vsIndex = compareIds.indexOf(String(m.id));
+                const rank = topRankMap[m._key];
+                const isLiked = Boolean(likedIds[m._key]);
+                const isPop = justLikedId === m._key;
+                const vsIndex = compareIds.indexOf(m._key);
                 const isPickedVs = vsIndex !== -1;
 
                 return (
@@ -3415,7 +3504,7 @@ export default function MemberDirectory({
                     }${hasAnimatedBorder ? " member-animated-border" : ""}${
                       isPickedVs ? " member-vs-selected" : ""
                     }`}
-                    key={m.id}
+                    key={m._key}
                     role="button"
                     tabIndex={0}
                     aria-label={`ดูการ์ดของ ${m.name}`}
@@ -3478,7 +3567,7 @@ export default function MemberDirectory({
                         className={`rl-vs-pill${
                           isPickedVs ? " is-picked" : ""
                         }`}
-                        onClick={(e) => handleToggleCompare(String(m.id), e)}
+                        onClick={(e) => handleToggleCompare(m._key, e)}
                         title="เลือกการ์ดนี้เพื่อเปรียบเทียบ VS"
                         style={{
                           background: isPickedVs ? gradient : undefined,
@@ -3492,7 +3581,7 @@ export default function MemberDirectory({
                         className={`rl-like-pill${isLiked ? " is-liked" : ""}${
                           isPop ? " is-pop" : ""
                         }`}
-                        onClick={(e) => handleToggleLike(String(m.id), e)}
+                        onClick={(e) => handleToggleLike(m._key, e)}
                         aria-label={`กดหัวใจให้ ${m.name}`}
                         title="กดหัวใจให้สมาชิก"
                       >
@@ -3530,6 +3619,7 @@ export default function MemberDirectory({
                             src={m.bannerUrl.trim()}
                             alt=""
                             aria-hidden="true"
+                            referrerPolicy="no-referrer"
                             style={{
                               width: "100%",
                               height: "100%",
@@ -3552,18 +3642,18 @@ export default function MemberDirectory({
                         zIndex: 3,
                       }}
                     >
-                      <img
+                      <MemberAvatarImage
+                        member={m}
+                        gradient={gradient}
                         className="avatar"
-                        src={
-                          m.avatarUrl ||
-                          "https://placehold.co/200x200/14161e/ffffff?text=R"
-                        }
-                        alt={m.name}
+                        fontSize={36}
                         style={{
                           width: "100%",
                           height: "100%",
                           margin: 0,
                           display: "block",
+                          borderRadius: "50%",
+                          objectFit: "cover",
                           background: memberCutout,
                         }}
                       />
@@ -3572,6 +3662,7 @@ export default function MemberDirectory({
                           src={m.avatarDecorationUrl}
                           alt=""
                           aria-hidden="true"
+                          referrerPolicy="no-referrer"
                           style={{
                             position: "absolute",
                             top: "50%",
@@ -3716,12 +3807,10 @@ export default function MemberDirectory({
           <div className="rl-vs-slot">
             {memberA ? (
               <>
-                <img
-                  src={
-                    memberA.avatarUrl ||
-                    "https://placehold.co/80x80/14161e/ffffff?text=1"
-                  }
-                  alt={memberA.name}
+                <MemberAvatarImage
+                  member={memberA}
+                  gradient={gradient}
+                  fontSize={13}
                   style={{
                     width: 30,
                     height: 30,
@@ -3780,12 +3869,10 @@ export default function MemberDirectory({
                 >
                   {memberB.name}
                 </span>
-                <img
-                  src={
-                    memberB.avatarUrl ||
-                    "https://placehold.co/80x80/14161e/ffffff?text=2"
-                  }
-                  alt={memberB.name}
+                <MemberAvatarImage
+                  member={memberB}
+                  gradient={gradient}
+                  fontSize={13}
                   style={{
                     width: 30,
                     height: 30,
@@ -3928,10 +4015,10 @@ export default function MemberDirectory({
                 const fHasBanner = Boolean(
                   fighter.bannerUrl?.trim() || fighter.bannerColor?.trim()
                 );
-                const fLiked = Boolean(likedIds[String(fighter.id)]);
+                const fLiked = Boolean(likedIds[fighter._key]);
 
                 return (
-                  <React.Fragment key={fighter.id}>
+                  <React.Fragment key={fighter._key}>
                     {sideIdx === 1 ? (
                       <div
                         style={{
@@ -4008,6 +4095,7 @@ export default function MemberDirectory({
                               <img
                                 src={fighter.bannerUrl.trim()}
                                 alt=""
+                                referrerPolicy="no-referrer"
                                 style={{
                                   width: "100%",
                                   height: "100%",
@@ -4021,29 +4109,47 @@ export default function MemberDirectory({
                         <div
                           style={{
                             position: "relative",
-                            width: 68,
-                            height: 68,
+                            width: 72,
+                            height: 72,
+                            zIndex: 3,
                             margin: fHasBanner
-                              ? "-34px auto 8px"
+                              ? "-36px auto 8px"
                               : "14px auto 8px",
                           }}
                         >
-                          <img
-                            src={
-                              fighter.avatarUrl ||
-                              "https://placehold.co/160x160/14161e/ffffff?text=R"
-                            }
-                            alt={fighter.name}
+                          <MemberAvatarImage
+                            member={fighter}
+                            gradient={gradient}
+                            fontSize={28}
                             style={{
                               width: "100%",
                               height: "100%",
                               borderRadius: "50%",
                               objectFit: "cover",
+                              display: "block",
+                              background: fBg,
                               border: `2px solid ${avatarBorderColor}`,
                             }}
                           />
-                          {fighter.avatarDecorationPreset &&
-                          fighter.avatarDecorationPreset !== "none" ? (
+                          {fighter.avatarDecorationUrl ? (
+                            <img
+                              src={fighter.avatarDecorationUrl}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              style={{
+                                position: "absolute",
+                                top: "50%",
+                                left: "50%",
+                                width: "126%",
+                                height: "126%",
+                                transform: "translate(-50%, -50%)",
+                                objectFit: "contain",
+                                pointerEvents: "none",
+                                zIndex: 2,
+                              }}
+                            />
+                          ) : fighter.avatarDecorationPreset &&
+                            fighter.avatarDecorationPreset !== "none" ? (
                             <div
                               style={{
                                 position: "absolute",
@@ -4053,6 +4159,7 @@ export default function MemberDirectory({
                                 height: "126%",
                                 transform: "translate(-50%, -50%)",
                                 pointerEvents: "none",
+                                zIndex: 2,
                               }}
                             >
                               <DiscordDecoration
@@ -4115,7 +4222,7 @@ export default function MemberDirectory({
                         <button
                           type="button"
                           className="rl-action-chip"
-                          onClick={() => handleToggleLike(String(fighter.id))}
+                          onClick={() => handleToggleLike(fighter._key)}
                           style={{
                             borderColor: fLiked
                               ? "#fb7185"
@@ -4136,7 +4243,7 @@ export default function MemberDirectory({
                           className="rl-action-chip"
                           onClick={() => {
                             setShowCompareModal(false);
-                            setSelectedMemberId(String(fighter.id));
+                            setSelectedMemberId(fighter._key);
                             setSelectedCategoryName(fCat);
                           }}
                         >
@@ -4424,6 +4531,7 @@ export default function MemberDirectory({
                         src={activeMember.bannerUrl.trim()}
                         alt=""
                         aria-hidden="true"
+                        referrerPolicy="no-referrer"
                         style={{
                           width: "100%",
                           height: "100%",
@@ -4446,12 +4554,10 @@ export default function MemberDirectory({
                     zIndex: 3,
                   }}
                 >
-                  <img
-                    src={
-                      activeMember.avatarUrl ||
-                      "https://placehold.co/240x240/14161e/ffffff?text=R"
-                    }
-                    alt={activeMember.name}
+                  <MemberAvatarImage
+                    member={activeMember}
+                    gradient={gradient}
+                    fontSize={44}
                     style={{
                       width: "100%",
                       height: "100%",
@@ -4467,6 +4573,7 @@ export default function MemberDirectory({
                       src={activeMember.avatarDecorationUrl}
                       alt=""
                       aria-hidden="true"
+                      referrerPolicy="no-referrer"
                       style={{
                         position: "absolute",
                         top: "50%",
@@ -4600,6 +4707,7 @@ export default function MemberDirectory({
                       <img
                         src={activeMember._live.spotify.albumArt}
                         alt=""
+                        referrerPolicy="no-referrer"
                         style={{
                           width: 38,
                           height: 38,
@@ -4816,18 +4924,18 @@ export default function MemberDirectory({
                   <button
                     type="button"
                     className="rl-action-chip"
-                    onClick={() => handleToggleLike(String(activeMember.id))}
+                    onClick={() => handleToggleLike(activeMember._key)}
                     style={{
-                      borderColor: likedIds[String(activeMember.id)]
+                      borderColor: likedIds[activeMember._key]
                         ? "#fb7185"
                         : "rgba(255,255,255,0.2)",
-                      background: likedIds[String(activeMember.id)]
+                      background: likedIds[activeMember._key]
                         ? "rgba(244, 63, 94, 0.25)"
                         : "rgba(255, 255, 255, 0.08)",
                     }}
                   >
                     <span style={{ color: "#fb7185" }}>
-                      {likedIds[String(activeMember.id)] ? "♥" : "♡"}
+                      {likedIds[activeMember._key] ? "♥" : "♡"}
                     </span>
                     <span>{activeMember._likes || 0}</span>
                   </button>
@@ -4836,7 +4944,7 @@ export default function MemberDirectory({
                     type="button"
                     className="rl-action-chip"
                     onClick={() => {
-                      const id = String(activeMember.id);
+                      const id = activeMember._key;
                       closeMember();
                       handleToggleCompare(id);
                     }}
@@ -4855,7 +4963,7 @@ export default function MemberDirectory({
                   <button
                     type="button"
                     className="rl-action-chip"
-                    onClick={() => copyShareLink(activeMember.id)}
+                    onClick={() => copyShareLink(activeMember._key)}
                   >
                     <span>{copiedLink ? "คัดลอกลิงก์ ✓" : "แชร์ลิงก์"}</span>
                   </button>
@@ -4932,18 +5040,17 @@ export default function MemberDirectory({
                       textAlign: "left",
                     }}
                   >
-                    <img
-                      src={
-                        activeMember.avatarUrl ||
-                        "https://placehold.co/120x120/14161e/ffffff?text=R"
-                      }
-                      alt={activeMember.name}
+                    <MemberAvatarImage
+                      member={activeMember}
+                      gradient={gradient}
+                      fontSize={20}
                       style={{
                         width: 48,
                         height: 48,
                         borderRadius: "50%",
                         objectFit: "cover",
                         border: `2px solid ${avatarBorderColor}`,
+                        flexShrink: 0,
                       }}
                     />
                     <div style={{ minWidth: 0 }}>
