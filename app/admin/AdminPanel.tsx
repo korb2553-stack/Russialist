@@ -69,6 +69,10 @@ function hexBrightness(hex: string): number {
   return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
+function getContrastText(hex: string): string {
+  return hexBrightness(hex) > 165 ? "#090a0f" : "#ffffff";
+}
+
 function getPrimaryThemeColor(colors: string[], fallback = "#38bdf8"): string {
   if (!Array.isArray(colors) || colors.length === 0) return fallback;
   return (
@@ -133,6 +137,15 @@ const SOCIAL_PLATFORMS = [
   "Twitch",
   "Roblox",
   "Website",
+];
+
+const CORNER_TAG_PRESETS = [
+  { label: "LEADER", color: "#ef4444" },
+  { label: "OWNER", color: "#f59e0b" },
+  { label: "ADMIN", color: "#8b5cf6" },
+  { label: "VIP", color: "#ec4899" },
+  { label: "NEW", color: "#10b981" },
+  { label: "OG", color: "#38bdf8" },
 ];
 
 const SMOOTH_GRADIENTS: [string, string][] = [
@@ -719,6 +732,8 @@ export default function AdminPanel() {
       cardGlow: false,
       cardAnimatedBorder: false,
       cardEffectColor: "",
+      cardTag: "",
+      cardTagColor: "",
       status: "online",
       statusText: "",
       statusIconUrl: "",
@@ -732,6 +747,19 @@ export default function AdminPanel() {
       badges: [],
       socials: [],
     });
+  }
+
+  function duplicateMember(m: any) {
+    setCustomBadgeName("");
+    setCustomBadgeUrl("");
+    const cloned = clone(m);
+    cloned.id = uid();
+    cloned.name = `${m.name || "สมาชิก"} (สำเนา)`;
+    if (Array.isArray(cloned.badges)) {
+      cloned.badges = cloned.badges.map((b: any) => ({ ...b, id: uid() }));
+    }
+    setMemberForm(cloned);
+    setMessage("คัดลอกสไตล์การ์ดแล้ว แก้ไขชื่อและรูปโปรไฟล์แล้วกดบันทึกสมาชิกได้เลย");
   }
 
   async function moveMember(memberId: string, direction: "up" | "down") {
@@ -816,6 +844,9 @@ export default function AdminPanel() {
       : memberForm?.cardBorderColor?.trim() ||
         data.theme?.cardBorderColor ||
         "rgba(255,255,255,0.1)";
+  const previewTag = (memberForm?.cardTag || "").trim();
+  const previewTagBg =
+    (memberForm?.cardTagColor || "").trim() || primaryColor || "#ef4444";
 
   const visibleAdminMembers =
     memberCatFilter === "all"
@@ -933,13 +964,58 @@ export default function AdminPanel() {
                   <div className="full">
                     {field("ข้อความท้ายเว็บ", "site.footerText")}
                   </div>
+
+                  <div
+                    className="full"
+                    style={{
+                      marginTop: 8,
+                      padding: 12,
+                      borderRadius: 12,
+                      background: "rgba(88, 101, 242, 0.08)",
+                      border: "1px solid rgba(88, 101, 242, 0.28)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        marginBottom: 8,
+                        color: "#c7d2fe",
+                      }}
+                    >
+                      🔗 ปุ่มเข้าร่วม Discord หลัก & ลิงก์กลุ่มตรงส่วนหัวเว็บ
+                    </div>
+                    <div className="form-grid">
+                      {field(
+                        "ลิงก์เชิญเข้า Discord หลัก (Discord Invite URL)",
+                        "site.discordInviteUrl",
+                        "https://discord.gg/..."
+                      )}
+                      {field(
+                        "ข้อความปุ่ม Discord",
+                        "site.discordButtonText",
+                        "เข้าร่วม Discord"
+                      )}
+                      {field(
+                        "ลิงก์กลุ่มเสริม (เช่น Roblox Group / เพจ)",
+                        "site.groupUrl",
+                        "https://www.roblox.com/groups/..."
+                      )}
+                      {field(
+                        "ข้อความปุ่มกลุ่มเสริม",
+                        "site.groupButtonText",
+                        "เข้ากลุ่ม Roblox"
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
 
               {tab === "members" && (
                 <>
                   <div className="toolbar">
-                    <p>สมาชิกทั้งหมด {data.members.length} คน (กด ↑ ↓ เพื่อเรียงลำดับในหมวด)</p>
+                    <p>
+                      สมาชิกทั้งหมด {data.members.length} คน (กด ↑ ↓ เรียงลำดับ หรือกด “คัดลอก” เพื่อโคลนสไตล์การ์ด)
+                    </p>
                     <button className="btn" onClick={addMember}>
                       ＋ เพิ่มสมาชิก
                     </button>
@@ -1006,6 +1082,9 @@ export default function AdminPanel() {
                         m.cardColor ||
                         primaryColor
                       ).trim();
+                      const tagText = (m.cardTag || "").trim();
+                      const tagBg =
+                        (m.cardTagColor || "").trim() || primaryColor;
 
                       return (
                         <article
@@ -1100,6 +1179,21 @@ export default function AdminPanel() {
                                 flexWrap: "wrap",
                               }}
                             >
+                              {tagText ? (
+                                <span
+                                  style={{
+                                    fontSize: 9,
+                                    fontWeight: 800,
+                                    padding: "2px 7px",
+                                    borderRadius: 999,
+                                    background: tagBg,
+                                    color: getContrastText(tagBg),
+                                    textTransform: "uppercase",
+                                  }}
+                                >
+                                  {tagText}
+                                </span>
+                              ) : null}
                               <b style={nameStyle(m, activeGradient)}>{m.name}</b>
                               {Array.isArray(m.badges) && m.badges.length > 0 && (
                                 <span
@@ -1228,6 +1322,15 @@ export default function AdminPanel() {
                               ↓
                             </button>
                           </div>
+
+                          <button
+                            type="button"
+                            className="btn secondary"
+                            title="คัดลอกสไตล์การ์ดนี้ไปสร้างสมาชิกใหม่"
+                            onClick={() => duplicateMember(m)}
+                          >
+                            คัดลอก
+                          </button>
 
                           <button
                             className="btn secondary"
@@ -1448,7 +1551,7 @@ export default function AdminPanel() {
                   </div>
 
                   <h3 style={{ marginBottom: 10 }}>
-                    ปรับสีชื่อและกรอบแต่ละจุด (แก้สีแดงเดิมได้ทั้งหมด)
+                    ปรับสีชื่อและกรอบแต่ละจุด
                   </h3>
                   <div className="form-grid" style={{ marginBottom: 18 }}>
                     {color(
@@ -1707,6 +1810,16 @@ export default function AdminPanel() {
                   <label className="check-row">
                     <input
                       type="checkbox"
+                      checked={data.display.card3dTilt !== false}
+                      onChange={(e) =>
+                        update("display.card3dTilt", e.target.checked)
+                      }
+                    />{" "}
+                    เปิดการ์ดเอียง 3 มิติ + แสงสะท้อนโฮโลแกรมเวลาชี้เมาส์
+                  </label>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
                       checked={data.display.socialBrandColors !== false}
                       onChange={(e) =>
                         update("display.socialBrandColors", e.target.checked)
@@ -1784,6 +1897,7 @@ export default function AdminPanel() {
               {/* ตัวอย่างการ์ดสด */}
               <div
                 style={{
+                  position: "relative",
                   display: "flex",
                   flexDirection: "column",
                   alignItems: "center",
@@ -1801,6 +1915,28 @@ export default function AdminPanel() {
                   overflow: "hidden",
                 }}
               >
+                {previewTag ? (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: 10,
+                      left: 10,
+                      zIndex: 6,
+                      padding: "3px 9px",
+                      borderRadius: 999,
+                      fontSize: 10,
+                      fontWeight: 800,
+                      letterSpacing: "0.07em",
+                      textTransform: "uppercase",
+                      background: previewTagBg,
+                      color: getContrastText(previewTagBg),
+                      boxShadow: "0 4px 10px rgba(0,0,0,0.4)",
+                    }}
+                  >
+                    {previewTag}
+                  </span>
+                ) : null}
+
                 {previewHasBanner ? (
                   <div
                     style={{
@@ -2010,7 +2146,7 @@ export default function AdminPanel() {
                   />
                 </label>
 
-                {/* ส่วนปรับสีพื้นหลังการ์ดแยกสมาชิก + เอฟเฟกต์ Neon Glow & เส้นขอบไฟวิ่ง */}
+                {/* ส่วนปรับป้ายแท็กมุมการ์ด + สีพื้นหลังการ์ด + เอฟเฟกต์ Neon Glow & เส้นขอบไฟวิ่ง */}
                 <div
                   className="field full"
                   style={{
@@ -2031,14 +2167,15 @@ export default function AdminPanel() {
                     }}
                   >
                     <span style={{ fontWeight: 700 }}>
-                      🎨 สีการ์ด & เอฟเฟกต์พิเศษเฉพาะคนนี้
+                      🎨 สีการ์ด, ป้ายแท็กมุมการ์ด & เอฟเฟกต์พิเศษ
                     </span>
                     {memberForm.cardColor ||
                     memberForm.cardColor2 ||
                     memberForm.cardBorderColor ||
                     memberForm.cardGlow ||
                     memberForm.cardAnimatedBorder ||
-                    memberForm.cardEffectColor ? (
+                    memberForm.cardEffectColor ||
+                    memberForm.cardTag ? (
                       <button
                         type="button"
                         className="btn secondary"
@@ -2052,12 +2189,121 @@ export default function AdminPanel() {
                             cardGlow: false,
                             cardAnimatedBorder: false,
                             cardEffectColor: "",
+                            cardTag: "",
+                            cardTagColor: "",
                           }))
                         }
                       >
-                        รีเซ็ตสีและเอฟเฟกต์การ์ด
+                        รีเซ็ตทั้งหมด
                       </button>
                     ) : null}
+                  </div>
+
+                  {/* ป้ายแท็กมุมซ้ายบนของการ์ด */}
+                  <div
+                    style={{
+                      padding: 10,
+                      borderRadius: 10,
+                      background: "rgba(0, 0, 0, 0.25)",
+                      border: "1px solid rgba(255,255,255,0.08)",
+                      marginBottom: 10,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        display: "block",
+                        marginBottom: 6,
+                      }}
+                    >
+                      🏷️ ป้ายแท็กมุมการ์ด (เช่น LEADER, VIP, NEW)
+                    </span>
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: 6,
+                        flexWrap: "wrap",
+                        marginBottom: 8,
+                      }}
+                    >
+                      {CORNER_TAG_PRESETS.map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              cardTag: p.label,
+                              cardTagColor: p.color,
+                            }))
+                          }
+                          style={{
+                            padding: "3px 9px",
+                            borderRadius: 999,
+                            border: "1px solid rgba(255,255,255,0.18)",
+                            background: p.color,
+                            color: getContrastText(p.color),
+                            fontSize: 10,
+                            fontWeight: 800,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                      {memberForm.cardTag ? (
+                        <button
+                          type="button"
+                          className="btn secondary"
+                          style={{ padding: "2px 8px", fontSize: 10 }}
+                          onClick={() =>
+                            setMemberForm((m: any) => ({
+                              ...m,
+                              cardTag: "",
+                              cardTagColor: "",
+                            }))
+                          }
+                        >
+                          เอาป้ายออก
+                        </button>
+                      ) : null}
+                    </div>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr auto",
+                        gap: 8,
+                        alignItems: "center",
+                      }}
+                    >
+                      <input
+                        value={memberForm.cardTag || ""}
+                        placeholder="พิมพ์ข้อความป้ายแท็กสั้นๆ (ว่าง = ไม่แสดง)"
+                        onChange={(e) =>
+                          setMemberForm((m: any) => ({
+                            ...m,
+                            cardTag: e.target.value,
+                          }))
+                        }
+                      />
+                      <input
+                        type="color"
+                        title="สีป้ายแท็ก"
+                        value={
+                          /^#[0-9a-f]{6}$/i.test(memberForm.cardTagColor || "")
+                            ? memberForm.cardTagColor
+                            : "#ef4444"
+                        }
+                        onChange={(e) =>
+                          setMemberForm((m: any) => ({
+                            ...m,
+                            cardTagColor: e.target.value,
+                          }))
+                        }
+                        style={{ width: 42, height: 36, padding: 2 }}
+                      />
+                    </div>
                   </div>
 
                   {/* ชุดสีไล่สี 2 สีสำเร็จรูปสำหรับการ์ด */}
@@ -2305,7 +2551,7 @@ export default function AdminPanel() {
                   </div>
                 </div>
 
-                {/* ส่วนตั้งค่าสถานะออนไลน์แบบ Discord / แว่น VR / คัตตอมเอง + ปรับขนาดความใหญ่ */}
+                {/* ส่วนตั้งค่าสถานะออนไลน์แบบ Discord */}
                 <div
                   className="field full"
                   style={{
