@@ -11,18 +11,6 @@ type CapturedBadge = {
   isRound?: boolean;
 };
 
-type LiveDiscordInfo = {
-  discordStatus: "online" | "idle" | "dnd" | "offline";
-  customStatus?: string;
-  gameName?: string;
-  spotify?: {
-    song: string;
-    artist: string;
-    albumArt?: string;
-  };
-  avatarUrl?: string;
-};
-
 type AmbientEffectMode = "embers" | "snow" | "sakura" | "none";
 type StatusFilterMode = "all" | "online" | "playing";
 
@@ -41,7 +29,6 @@ function getMemberKey(m: any, fallbackIndex?: number): string {
 function resolveMemberAvatar(m: any): string {
   const candidates = [
     m?.avatarUrl,
-    m?._live?.avatarUrl,
     m?.avatar,
     m?.imageUrl,
     m?.image,
@@ -118,12 +105,7 @@ function isMemberOnline(m: any): boolean {
 
 function isMemberPlayingOrListening(m: any): boolean {
   const st = String(m?.status || "").toLowerCase();
-  return Boolean(
-    m?._live?.gameName ||
-      m?._live?.spotify ||
-      st === "streaming" ||
-      st === "vr"
-  );
+  return Boolean(st === "streaming" || st === "vr");
 }
 
 function getMemberCardBackground(m: any, fallbackBg: string): string {
@@ -1591,8 +1573,8 @@ function DiscordDecoration({ preset }: { preset?: string }) {
         <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
           <circle cx="60" cy="60" r="49" fill="none" stroke="#facc15" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #eab308)" }} />
           <polyline points="22,12 14,26 24,26 16,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
+          <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
           <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
         </svg>
       );
@@ -1786,11 +1768,6 @@ export default function MemberDirectory({
   const [extraLikes, setExtraLikes] = useState<Record<string, number>>({});
   const [justLikedId, setJustLikedId] = useState<string | null>(null);
 
-  // สถานะซิงค์ Discord เรียลไทม์ผ่าน Lanyard
-  const [liveDiscordMap, setLiveDiscordMap] = useState<
-    Record<string, LiveDiscordInfo>
-  >({});
-
   // เพลงประจำตัวตอนเปิดการ์ด
   const cardAudioRef = useRef<HTMLAudioElement | null>(null);
   const pausedGlobalAudiosRef = useRef<HTMLAudioElement[]>([]);
@@ -1815,131 +1792,24 @@ export default function MemberDirectory({
     }
   }, []);
 
-  // ซิงค์สถานะ Discord จริงผ่าน Lanyard API อัตโนมัติ
-  useEffect(() => {
-    const validIds = Array.from(
-      new Set(
-        members
-          .filter(
-            (m: any) =>
-              m?.syncDiscord !== false &&
-              typeof m?.discordId === "string" &&
-              /^\d{17,20}$/.test(m.discordId.trim())
-          )
-          .map((m: any) => m.discordId.trim())
-      )
-    );
-
-    if (validIds.length === 0) return;
-    let cancelled = false;
-
-    const fetchLanyardAll = async () => {
-      const results = await Promise.allSettled(
-        validIds.map(async (id) => {
-          const res = await fetch(`https://api.lanyard.rest/v1/users/${id}`);
-          if (!res.ok) return null;
-          const json = await res.json();
-          if (!json?.success || !json?.data) return null;
-          const d = json.data;
-          const activities = Array.isArray(d.activities) ? d.activities : [];
-          const customAct = activities.find((a: any) => a.type === 4);
-          const gameAct = activities.find((a: any) => a.type === 0);
-          const customEmoji = customAct?.emoji?.name
-            ? `${customAct.emoji.name} `
-            : "";
-          const customText = customAct?.state
-            ? `${customEmoji}${customAct.state}`.trim()
-            : undefined;
-
-          const avatarHash = d.discord_user?.avatar;
-          const avatarUrl = avatarHash
-            ? `https://cdn.discordapp.com/avatars/${id}/${avatarHash}.${
-                String(avatarHash).startsWith("a_") ? "gif" : "png"
-              }?size=256`
-            : undefined;
-
-          const info: LiveDiscordInfo = {
-            discordStatus: d.discord_status || "offline",
-            customStatus: customText,
-            gameName: gameAct?.name || undefined,
-            spotify:
-              d.listening_to_spotify && d.spotify
-                ? {
-                    song: d.spotify.song,
-                    artist: d.spotify.artist,
-                    albumArt: d.spotify.album_art_url,
-                  }
-                : undefined,
-            avatarUrl,
-          };
-          return { id, info };
-        })
-      );
-
-      if (cancelled) return;
-      setLiveDiscordMap((prev) => {
-        const next = { ...prev };
-        for (const r of results) {
-          if (r.status === "fulfilled" && r.value) {
-            next[r.value.id] = r.value.info;
-          }
-        }
-        return next;
-      });
-    };
-
-    fetchLanyardAll();
-    const timer = setInterval(fetchLanyardAll, 30000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [members]);
-
-  // ผสานข้อมูลสมาชิกกับสถานะ Discord เรียลไทม์และยอดหัวใจ
+  // ผสานข้อมูลสมาชิกกับยอดหัวใจ
   const enrichedMembers = useMemo(() => {
     return members.map((m: any, idx: number) => {
       const memberKey = getMemberKey(m, idx);
-      const did = (m?.discordId || "").trim();
-      const live = did ? liveDiscordMap[did] : undefined;
       const baseLikes = Number(m?.likes) || 0;
       const totalLikes = baseLikes + (extraLikes[memberKey] || 0);
       const existingAvatar = resolveMemberAvatar(m);
 
-      if (!live) {
-        return {
-          ...m,
-          _key: memberKey,
-          avatarUrl: existingAvatar || m?.avatarUrl || "",
-          _likes: totalLikes,
-          _live: null,
-        };
-      }
-
-      const liveText =
-        live.customStatus ||
-        (live.spotify ? `กำลังฟัง ${live.spotify.song}` : "") ||
-        (live.gameName ? `กำลังเล่น ${live.gameName}` : "") ||
-        m.statusText;
-
-      const resolvedAvatar =
-        m.useDiscordAvatar || !existingAvatar
-          ? live.avatarUrl || existingAvatar
-          : existingAvatar;
-
       return {
         ...m,
         _key: memberKey,
-        avatarUrl: resolvedAvatar || "",
-        status: live.discordStatus,
-        statusText: liveText,
+        avatarUrl: existingAvatar || m?.avatarUrl || "",
         _likes: totalLikes,
-        _live: live,
       };
     });
-  }, [members, liveDiscordMap, extraLikes]);
+  }, [members, extraLikes]);
 
-  // นับจำนวนคนออนไลน์สด และคนกำลังเล่นเกม/ฟังเพลง
+  // นับจำนวนคนออนไลน์ และคนกำลังสตรีม/เล่น VR ตามสถานะที่ตั้งไว้
   const { onlineCount, playingCount } = useMemo(() => {
     let online = 0;
     let playing = 0;
@@ -2165,8 +2035,6 @@ export default function MemberDirectory({
               m.statusText,
               m.cardTag,
               m.gameUid,
-              m._live?.gameName,
-              m._live?.spotify?.song,
               cat.name,
             ]
               .filter(Boolean)
@@ -2218,7 +2086,7 @@ export default function MemberDirectory({
         .filter(Boolean);
     }
     const items: string[] = [
-      `ยินดีต้อนรับสู่ทำเนียบสมาชิก · ออนไลน์ตอนนี้ ${onlineCount} / ${members.length} คน`,
+      `ยินดีต้อนรับสู่ทำเนียบสมาชิก · สมาชิกทั้งหมด ${members.length} คน`,
       "กดปุ่ม VS บนการ์ดสมาชิก 2 ใบเพื่อเทียบพลังและความฮอตแบบตัวต่อตัวได้เลย!",
     ];
     const topMember = [...enrichedMembers].sort(
@@ -2233,7 +2101,6 @@ export default function MemberDirectory({
   }, [
     announcements,
     announcementText,
-    onlineCount,
     members.length,
     enrichedMembers,
   ]);
@@ -2679,20 +2546,6 @@ export default function MemberDirectory({
         }
         .rl-like-pill.is-pop {
           animation: rlHeartPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
-        }
-        .rl-live-activity-pill {
-          margin: 6px auto 0;
-          padding: 3px 10px;
-          border-radius: 999px;
-          font-size: 10px;
-          font-weight: 600;
-          max-width: 92%;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          display: inline-flex;
-          align-items: center;
-          gap: 5px;
         }
         @keyframes rlEqBounce {
           0%, 100% { transform: scaleY(0.35); }
@@ -3190,7 +3043,7 @@ export default function MemberDirectory({
               className="rl-search-input"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ค้นหาชื่อสมาชิก, ตำแหน่ง, เกมที่เล่น หรือ Discord ID..."
+              placeholder="ค้นหาชื่อสมาชิก, ตำแหน่ง หรือ Discord ID..."
               style={{
                 background: cardBg,
                 borderColor: cardBorderColor,
@@ -3273,7 +3126,7 @@ export default function MemberDirectory({
           </button>
         </div>
 
-        {/* แถบตัวนับและกรองคนออนไลน์สด */}
+        {/* แถบตัวกรองสถานะ */}
         <div className="rl-live-bar">
           <button
             type="button"
@@ -3328,7 +3181,7 @@ export default function MemberDirectory({
                 statusFilter === "playing" ? "#38bdf8" : cardBorderColor,
             }}
           >
-            <span>🎮 กำลังเล่น / ฟังเพลง ({playingCount})</span>
+            <span>🎮 กำลังสตรีม / VR ({playingCount})</span>
           </button>
         </div>
 
@@ -3425,7 +3278,7 @@ export default function MemberDirectory({
             ไม่พบสมาชิกตามตัวกรองที่เลือก
           </div>
           <div style={{ fontSize: 13, color: mutedColor, marginBottom: 14 }}>
-            ลองล้างตัวกรองสถานะออนไลน์หรือค้นหาด้วยคำอื่น
+            ลองล้างตัวกรองสถานะหรือค้นหาด้วยคำอื่น
           </div>
           <button
             type="button"
@@ -3707,47 +3560,6 @@ export default function MemberDirectory({
                     <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
                     <MemberBadges badges={m.badges} />
                     <div className="role">{m.title || cat.name}</div>
-
-                    {/* แถบกิจกรรมสดจาก Discord (Spotify / กำลังเล่นเกม) */}
-                    {m._live?.spotify ? (
-                      <div
-                        className="rl-live-activity-pill"
-                        style={{
-                          background: "rgba(30, 215, 96, 0.16)",
-                          border: "1px solid rgba(30, 215, 96, 0.35)",
-                          color: "#86efac",
-                        }}
-                      >
-                        <span>🎵</span>
-                        <span
-                          style={{
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {m._live.spotify.song}
-                        </span>
-                      </div>
-                    ) : m._live?.gameName ? (
-                      <div
-                        className="rl-live-activity-pill"
-                        style={{
-                          background: "rgba(56, 189, 248, 0.15)",
-                          border: "1px solid rgba(56, 189, 248, 0.32)",
-                          color: "#bae6fd",
-                        }}
-                      >
-                        <span>🎮</span>
-                        <span
-                          style={{
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {m._live.gameName}
-                        </span>
-                      </div>
-                    ) : null}
 
                     {showDiscordId && m.discordId ? (
                       <div
@@ -4307,7 +4119,7 @@ export default function MemberDirectory({
                 </div>
               </div>
 
-              {/* สถานะออนไลน์ */}
+              {/* สถานะ */}
               <div className="rl-vs-stat-row">
                 <div style={{ textAlign: "left", color: "#e2e8f0" }}>
                   {getStatusLabel(memberA.status, memberA.statusText) ||
@@ -4321,55 +4133,11 @@ export default function MemberDirectory({
                     fontWeight: 700,
                   }}
                 >
-                  สถานะสด
+                  สถานะ
                 </div>
                 <div style={{ textAlign: "right", color: "#e2e8f0" }}>
                   {getStatusLabel(memberB.status, memberB.statusText) ||
                     "ไม่ออนไลน์"}
-                </div>
-              </div>
-
-              {/* กิจกรรมสด */}
-              <div className="rl-vs-stat-row">
-                <div
-                  style={{
-                    textAlign: "left",
-                    color: "#bae6fd",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {memberA._live?.spotify
-                    ? `🎵 ${memberA._live.spotify.song}`
-                    : memberA._live?.gameName
-                    ? `🎮 ${memberA._live.gameName}`
-                    : "-"}
-                </div>
-                <div
-                  style={{
-                    textAlign: "center",
-                    fontSize: 11,
-                    color: mutedColor,
-                    fontWeight: 700,
-                  }}
-                >
-                  กำลังเล่น/ฟัง
-                </div>
-                <div
-                  style={{
-                    textAlign: "right",
-                    color: "#bae6fd",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {memberB._live?.spotify
-                    ? `🎵 ${memberB._live.spotify.song}`
-                    : memberB._live?.gameName
-                    ? `🎮 ${memberB._live.gameName}`
-                    : "-"}
                 </div>
               </div>
 
@@ -4685,74 +4453,6 @@ export default function MemberDirectory({
                     >
                       {modalStatusLabel}
                     </span>
-                  </div>
-                ) : null}
-
-                {/* วิดเจ็ต Spotify เรียลไทม์จาก Discord */}
-                {activeMember._live?.spotify ? (
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 10,
-                      padding: "8px 12px",
-                      borderRadius: 14,
-                      background: "rgba(30, 215, 96, 0.14)",
-                      border: "1px solid rgba(30, 215, 96, 0.35)",
-                      marginBottom: 10,
-                      textAlign: "left",
-                    }}
-                  >
-                    {activeMember._live.spotify.albumArt ? (
-                      <img
-                        src={activeMember._live.spotify.albumArt}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        style={{
-                          width: 38,
-                          height: 38,
-                          borderRadius: 8,
-                          objectFit: "cover",
-                          flexShrink: 0,
-                        }}
-                      />
-                    ) : null}
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div
-                        style={{
-                          fontSize: 10,
-                          fontWeight: 800,
-                          color: "#4ade80",
-                          letterSpacing: "0.06em",
-                          textTransform: "uppercase",
-                        }}
-                      >
-                        Listening to Spotify
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 12.5,
-                          fontWeight: 700,
-                          color: "#ffffff",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {activeMember._live.spotify.song}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 11,
-                          color: "#bbf7d0",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {activeMember._live.spotify.artist}
-                      </div>
-                    </div>
                   </div>
                 ) : null}
 
