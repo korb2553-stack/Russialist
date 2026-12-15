@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { nameStyle } from "@/lib/fonts";
 import { MemberBadges } from "@/lib/badges";
 import { getStatusLabel, MemberStatusBadge, StatusIcon } from "@/lib/status";
@@ -40,6 +40,16 @@ function getEffectColors(m: any, primaryColor: string) {
   return { c1, c2 };
 }
 
+function getContrastText(hex: string): string {
+  const clean = (hex || "").replace("#", "");
+  if (clean.length !== 6) return "#ffffff";
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
+  return brightness > 165 ? "#090a0f" : "#ffffff";
+}
+
 function socialBg(
   platform: string | undefined,
   url: string | undefined,
@@ -57,6 +67,369 @@ function socialBg(
   if (key.includes("twitter") || key.includes("x.com") || /\bx\b/.test(key))
     return "#000000";
   return fallback;
+}
+
+function loadCorsImage(url?: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const clean = (url || "").trim();
+    if (!clean) return resolve(null);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    const timer = setTimeout(() => resolve(null), 4500);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = clean;
+  });
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines = 4
+): string[] {
+  const rawParagraphs = text.split(/\r?\n/);
+  const lines: string[] = [];
+  for (const para of rawParagraphs) {
+    const chars = Array.from(para);
+    let current = "";
+    for (const ch of chars) {
+      const test = current + ch;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = ch === " " ? "" : ch;
+        if (lines.length >= maxLines) break;
+      } else {
+        current = test;
+      }
+    }
+    if (lines.length >= maxLines) break;
+    if (current) lines.push(current);
+    if (lines.length >= maxLines) break;
+  }
+  return lines.slice(0, maxLines);
+}
+
+async function downloadMemberCardImage(
+  m: any,
+  categoryName: string,
+  opts: {
+    primaryColor: string;
+    roleColor: string;
+    avatarBorderColor: string;
+    showDiscordId: boolean;
+  }
+) {
+  const W = 720;
+  const H = 960;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  // พื้นหลังนอกการ์ด
+  ctx.fillStyle = "#06070c";
+  ctx.fillRect(0, 0, W, H);
+
+  const pad = 28;
+  const cardX = pad;
+  const cardY = pad;
+  const cardW = W - pad * 2;
+  const cardH = H - pad * 2;
+  const cardR = 42;
+
+  ctx.save();
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, cardR);
+  ctx.clip();
+
+  // พื้นหลังการ์ด (สีเดียว หรือ ไล่สี 2 สี)
+  const c1 = (m?.cardColor || "").trim() || "#0e1016";
+  const c2 = (m?.cardColor2 || "").trim();
+  if (c2) {
+    const grad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+    grad.addColorStop(0, c1);
+    grad.addColorStop(1, c2);
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = c1.startsWith("rgba") ? "#0e1016" : c1;
+  }
+  ctx.fillRect(cardX, cardY, cardW, cardH);
+
+  // แสงเรืองด้านบนการ์ด
+  const eff = getEffectColors(m, opts.primaryColor);
+  const glowGrad = ctx.createRadialGradient(W / 2, 160, 20, W / 2, 220, 420);
+  glowGrad.addColorStop(0, `${eff.c1}38`);
+  glowGrad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = glowGrad;
+  ctx.fillRect(cardX, cardY, cardW, cardH);
+
+  // แบนเนอร์สมาชิก
+  const hasBanner = Boolean(m?.bannerUrl?.trim() || m?.bannerColor?.trim());
+  const bannerH = 225;
+  if (hasBanner) {
+    ctx.fillStyle = (m?.bannerColor || "").trim() || "#1e293b";
+    ctx.fillRect(cardX, cardY, cardW, bannerH);
+    const bannerImg = await loadCorsImage(m?.bannerUrl);
+    if (bannerImg) {
+      const scale = Math.max(cardW / bannerImg.width, bannerH / bannerImg.height);
+      const dw = bannerImg.width * scale;
+      const dh = bannerImg.height * scale;
+      ctx.drawImage(
+        bannerImg,
+        cardX + (cardW - dw) / 2,
+        cardY + (bannerH - dh) / 2,
+        dw,
+        dh
+      );
+    }
+  }
+
+  // ป้ายแท็กมุมซ้ายบน
+  const tagText = (m?.cardTag || "").trim();
+  if (tagText) {
+    const tagBg = (m?.cardTagColor || "").trim() || opts.primaryColor || "#ef4444";
+    ctx.font = "700 22px sans-serif";
+    const tw = ctx.measureText(tagText.toUpperCase()).width;
+    const pillW = tw + 36;
+    const pillH = 42;
+    const pillX = cardX + 28;
+    const pillY = cardY + 28;
+    ctx.fillStyle = tagBg;
+    drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 21);
+    ctx.fill();
+    ctx.fillStyle = getContrastText(tagBg);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(tagText.toUpperCase(), pillX + pillW / 2, pillY + pillH / 2 + 1);
+  }
+
+  // รูปโปรไฟล์วงกลม
+  const avatarR = 104;
+  const avatarCx = W / 2;
+  const avatarCy = hasBanner ? cardY + bannerH : cardY + 215;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.fillStyle = "#14161e";
+  ctx.fill();
+  ctx.clip();
+
+  const avatarImg = await loadCorsImage(m?.avatarUrl);
+  if (avatarImg) {
+    const scale = Math.max(
+      (avatarR * 2) / avatarImg.width,
+      (avatarR * 2) / avatarImg.height
+    );
+    const dw = avatarImg.width * scale;
+    const dh = avatarImg.height * scale;
+    ctx.drawImage(
+      avatarImg,
+      avatarCx - dw / 2,
+      avatarCy - dh / 2,
+      dw,
+      dh
+    );
+  } else {
+    const initGrad = ctx.createLinearGradient(
+      avatarCx - avatarR,
+      avatarCy - avatarR,
+      avatarCx + avatarR,
+      avatarCy + avatarR
+    );
+    initGrad.addColorStop(0, eff.c1);
+    initGrad.addColorStop(1, eff.c2);
+    ctx.fillStyle = initGrad;
+    ctx.fillRect(
+      avatarCx - avatarR,
+      avatarCy - avatarR,
+      avatarR * 2,
+      avatarR * 2
+    );
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 84px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      (m?.name || "R").trim().charAt(0).toUpperCase(),
+      avatarCx,
+      avatarCy + 4
+    );
+  }
+  ctx.restore();
+
+  // ขอบรูปโปรไฟล์
+  ctx.beginPath();
+  ctx.arc(avatarCx, avatarCy, avatarR + 2, 0, Math.PI * 2);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = opts.avatarBorderColor || eff.c1;
+  ctx.stroke();
+
+  // จุดสถานะมุมขวาล่างรูปโปรไฟล์
+  if (m?.status && m.status !== "none") {
+    const statusColors: Record<string, string> = {
+      online: "#23A55A",
+      idle: "#F0B232",
+      dnd: "#F23F43",
+      offline: "#80848E",
+      vr: "#38BDF8",
+      streaming: "#593695",
+      custom: m?.statusColor || "#23A55A",
+    };
+    const stCol = statusColors[m.status] || "#23A55A";
+    const sx = avatarCx + avatarR * 0.72;
+    const sy = avatarCy + avatarR * 0.72;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 24, 0, Math.PI * 2);
+    ctx.fillStyle = c1.startsWith("rgba") ? "#0e1016" : c1;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(sx, sy, 17, 0, Math.PI * 2);
+    ctx.fillStyle = stCol;
+    ctx.fill();
+  }
+
+  // ชื่อสมาชิก
+  let cursorY = avatarCy + avatarR + 54;
+  const displayName = (m?.name || "MEMBER").trim();
+  ctx.font = "800 46px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const nc1 = (m?.nameColor || "").trim();
+  const nc2 = (m?.nameColor2 || "").trim();
+  if (nc1 && nc2) {
+    const ng = ctx.createLinearGradient(W / 2 - 180, cursorY, W / 2 + 180, cursorY);
+    ng.addColorStop(0, nc1);
+    ng.addColorStop(1, nc2);
+    ctx.fillStyle = ng;
+  } else if (nc1) {
+    ctx.fillStyle = nc1;
+  } else {
+    ctx.fillStyle = "#ffffff";
+  }
+  ctx.fillText(displayName, W / 2, cursorY, cardW - 72);
+
+  // ยศ / ตำแหน่ง
+  cursorY += 46;
+  const roleText = (m?.title || categoryName || "").trim();
+  ctx.font = "700 24px sans-serif";
+  ctx.fillStyle = opts.roleColor || opts.primaryColor || "#38bdf8";
+  ctx.fillText(roleText, W / 2, cursorY, cardW - 80);
+
+  // ข้อความสถานะ
+  const stLabel = getStatusLabel(m?.status, m?.statusText);
+  if (m?.status && m.status !== "none" && stLabel) {
+    cursorY += 48;
+    ctx.font = "600 20px sans-serif";
+    const stW = Math.min(cardW - 100, ctx.measureText(stLabel).width + 44);
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
+    drawRoundedRect(ctx, W / 2 - stW / 2, cursorY - 20, stW, 40, 20);
+    ctx.fill();
+    ctx.fillStyle = "#f1f5f9";
+    ctx.fillText(stLabel, W / 2, cursorY + 1, stW - 24);
+  }
+
+  // คำคม / Bio ประจำตัว
+  if (m?.bio?.trim()) {
+    cursorY += 54;
+    ctx.font = "500 22px sans-serif";
+    const lines = wrapTextLines(ctx, m.bio.trim(), cardW - 136, 4);
+    const boxH = lines.length * 32 + 34;
+    const boxW = cardW - 88;
+    const boxX = W / 2 - boxW / 2;
+    ctx.fillStyle = "rgba(0,0,0,0.36)";
+    drawRoundedRect(ctx, boxX, cursorY, boxW, boxH, 22);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#e2e8f0";
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, W / 2, cursorY + 32 + idx * 32, boxW - 36);
+    });
+    cursorY += boxH;
+  }
+
+  // Discord ID
+  if (opts.showDiscordId && m?.discordId) {
+    cursorY += 42;
+    const idLabel = `DISCORD ID: ${m.discordId}`;
+    ctx.font = "600 18px monospace";
+    const idW = Math.min(cardW - 100, ctx.measureText(idLabel).width + 36);
+    ctx.fillStyle = "rgba(255,255,255,0.07)";
+    drawRoundedRect(ctx, W / 2 - idW / 2, cursorY - 17, idW, 34, 12);
+    ctx.fill();
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillText(idLabel, W / 2, cursorY + 1, idW - 20);
+  }
+
+  // ลายน้ำชื่อเว็บด้านล่างการ์ด
+  ctx.font = "700 18px sans-serif";
+  ctx.fillStyle = "rgba(255,255,255,0.42)";
+  ctx.fillText("RUSSIA LIST · MEMBER CARD", W / 2, cardY + cardH - 34);
+
+  ctx.restore();
+
+  // เส้นขอบนอกสุดของการ์ด
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, cardR);
+  ctx.lineWidth = m?.cardGlow || m?.cardAnimatedBorder ? 4 : 2.5;
+  ctx.strokeStyle =
+    m?.cardGlow || m?.cardAnimatedBorder
+      ? eff.c1
+      : (m?.cardBorderColor || "").trim() || "rgba(255,255,255,0.18)";
+  ctx.stroke();
+
+  const safeSlug =
+    displayName
+      .toLowerCase()
+      .replace(/[^a-z0-9ก-๙_-]+/gi, "-")
+      .replace(/^-+|-+$/g, "") || "member";
+  const fileName = `${safeSlug}-card.png`;
+
+  await new Promise<void>((resolve) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        resolve();
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      resolve();
+    }, "image/png");
+  });
 }
 
 function DiscordDecoration({ preset }: { preset?: string }) {
@@ -275,6 +648,32 @@ function SocialIcon({
   );
 }
 
+function handleCardTiltMove(
+  e: React.PointerEvent<HTMLElement>,
+  enabled: boolean,
+  maxDeg = 9
+) {
+  if (!enabled) return;
+  const el = e.currentTarget;
+  const rect = el.getBoundingClientRect();
+  const px = (e.clientX - rect.left) / rect.width;
+  const py = (e.clientY - rect.top) / rect.height;
+  const rotY = (px - 0.5) * maxDeg * 2;
+  const rotX = (0.5 - py) * maxDeg * 2;
+  el.style.setProperty("--rx", `${rotX.toFixed(2)}deg`);
+  el.style.setProperty("--ry", `${rotY.toFixed(2)}deg`);
+  el.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
+  el.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
+  el.style.setProperty("--shine-op", "1");
+}
+
+function handleCardTiltLeave(e: React.PointerEvent<HTMLElement>) {
+  const el = e.currentTarget;
+  el.style.setProperty("--rx", "0deg");
+  el.style.setProperty("--ry", "0deg");
+  el.style.setProperty("--shine-op", "0");
+}
+
 export default function MemberDirectory({
   categories,
   members,
@@ -288,6 +687,11 @@ export default function MemberDirectory({
   showDiscordId,
   useBrandColors,
   memberColumns,
+  discordInviteUrl,
+  discordButtonText,
+  groupUrl,
+  groupButtonText,
+  enable3dTilt = true,
 }: {
   categories: any[];
   members: any[];
@@ -301,6 +705,11 @@ export default function MemberDirectory({
   showDiscordId: boolean;
   useBrandColors: boolean;
   memberColumns: number;
+  discordInviteUrl?: string;
+  discordButtonText?: string;
+  groupUrl?: string;
+  groupButtonText?: string;
+  enable3dTilt?: boolean;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -310,6 +719,27 @@ export default function MemberDirectory({
   } | null>(null);
   const [closing, setClosing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [savingImg, setSavingImg] = useState(false);
+  const [savedImg, setSavedImg] = useState(false);
+  const deepLinkHandled = useRef(false);
+
+  // เปิดการ์ดอัตโนมัติเมื่อเปิดผ่านลิงก์ ?member=<id>
+  useEffect(() => {
+    if (deepLinkHandled.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const targetId = params.get("member");
+    if (!targetId) return;
+    const found = members.find((m: any) => String(m.id) === targetId);
+    if (found) {
+      deepLinkHandled.current = true;
+      const cat = categories.find((c: any) => c.id === found.categoryId);
+      setSelected({
+        member: found,
+        categoryName: cat?.name || "",
+      });
+    }
+  }, [members, categories]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -329,6 +759,7 @@ export default function MemberDirectory({
             m.bio,
             m.discordId,
             m.statusText,
+            m.cardTag,
             cat.name,
           ]
             .filter(Boolean)
@@ -356,6 +787,8 @@ export default function MemberDirectory({
   function openMember(member: any, categoryName: string) {
     setClosing(false);
     setCopiedId(false);
+    setCopiedLink(false);
+    setSavedImg(false);
     setSelected({ member, categoryName });
   }
 
@@ -366,6 +799,44 @@ export default function MemberDirectory({
       setSelected(null);
       setClosing(false);
     }, 220);
+  }
+
+  async function copyShareLink(memberId: string) {
+    if (typeof window === "undefined") return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}?member=${encodeURIComponent(memberId)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = shareUrl;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2200);
+  }
+
+  async function handleSaveCardImage() {
+    if (!activeMember || savingImg) return;
+    setSavingImg(true);
+    try {
+      await downloadMemberCardImage(
+        activeMember,
+        selected?.categoryName || "",
+        {
+          primaryColor,
+          roleColor,
+          avatarBorderColor,
+          showDiscordId,
+        }
+      );
+      setSavedImg(true);
+      setTimeout(() => setSavedImg(false), 2400);
+    } finally {
+      setSavingImg(false);
+    }
   }
 
   useEffect(() => {
@@ -401,10 +872,45 @@ export default function MemberDirectory({
   const modalEffect = activeMember
     ? getEffectColors(activeMember, primaryColor)
     : { c1: primaryColor, c2: primaryColor };
+  const modalTag = (activeMember?.cardTag || "").trim();
+  const modalTagBg =
+    (activeMember?.cardTagColor || "").trim() || primaryColor || "#ef4444";
+
+  const hasCommunityLinks = Boolean(
+    discordInviteUrl?.trim() || groupUrl?.trim()
+  );
 
   return (
     <>
       <style>{`
+        .rl-community-bar {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+          max-width: 720px;
+          margin: -8px auto 22px;
+          padding: 0 16px;
+        }
+        .rl-join-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 11px 20px;
+          border-radius: 999px;
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 0.03em;
+          color: #ffffff;
+          text-decoration: none;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+        }
+        .rl-join-btn:hover {
+          transform: translateY(-2px);
+          filter: brightness(1.08);
+        }
         .rl-filter-wrap {
           max-width: 1120px;
           margin: 0 auto 24px;
@@ -463,14 +969,47 @@ export default function MemberDirectory({
         }
         .member-clickable {
           cursor: pointer;
-          transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+          transform-style: preserve-3d;
+          transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+          transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
           -webkit-tap-highlight-color: transparent;
         }
         .member-clickable:hover {
-          transform: translateY(-4px);
+          transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px);
         }
         .member-clickable:active {
           transform: scale(0.97);
+        }
+        .rl-holo-shine {
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          pointer-events: none;
+          z-index: 4;
+          opacity: var(--shine-op, 0);
+          transition: opacity 0.25s ease;
+          mix-blend-mode: screen;
+          background: radial-gradient(
+            circle 190px at var(--mx, 50%) var(--my, 50%),
+            rgba(255, 255, 255, 0.22),
+            rgba(125, 211, 252, 0.11) 36%,
+            rgba(232, 121, 249, 0.07) 58%,
+            transparent 80%
+          );
+        }
+        .rl-corner-tag {
+          position: absolute;
+          top: 10px;
+          left: 10px;
+          z-index: 6;
+          padding: 3px 9px;
+          border-radius: 999px;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 0.07em;
+          text-transform: uppercase;
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+          pointer-events: none;
         }
         @keyframes rlBorderRotate {
           0% {
@@ -533,7 +1072,7 @@ export default function MemberDirectory({
           background: var(--member-solid-bg, #0e1016);
           pointer-events: none;
         }
-        .member.member-animated-border > * {
+        .member.member-animated-border > *:not(.rl-corner-tag):not(.rl-holo-shine) {
           position: relative;
           z-index: 2;
         }
@@ -589,14 +1128,14 @@ export default function MemberDirectory({
         }
         .rl-fly-card {
           width: 100%;
-          max-width: 370px;
+          max-width: 375px;
           border-radius: 24px;
           border: 1.5px solid;
           box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78), 0 0 36px rgba(255, 255, 255, 0.06);
           position: relative;
           overflow: hidden;
           text-align: center;
-          padding: 0 22px 26px;
+          padding: 0 22px 24px;
           transform-origin: center center;
           will-change: transform, opacity;
           animation: rlCardFlyIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -644,7 +1183,7 @@ export default function MemberDirectory({
           background: var(--member-solid-bg, #0e1016);
           pointer-events: none;
         }
-        .rl-fly-card.rl-fly-animated-border > * {
+        .rl-fly-card.rl-fly-animated-border > *:not(.rl-fly-close-x):not(.rl-corner-tag):not(.rl-holo-shine) {
           position: relative;
           z-index: 2;
         }
@@ -670,8 +1209,35 @@ export default function MemberDirectory({
           background: rgba(239, 68, 68, 0.85);
           transform: scale(1.08);
         }
-        .rl-fly-close-btn {
+        .rl-modal-actions {
+          display: flex;
+          justify-content: center;
+          gap: 8px;
+          flex-wrap: wrap;
           margin-top: 16px;
+          padding-top: 14px;
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .rl-action-chip {
+          padding: 8px 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          transition: transform 0.15s ease, background 0.15s ease;
+        }
+        .rl-action-chip:hover {
+          background: rgba(255, 255, 255, 0.16);
+          transform: translateY(-1px);
+        }
+        .rl-fly-close-btn {
+          margin-top: 14px;
           padding: 10px 24px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.22);
@@ -692,6 +1258,51 @@ export default function MemberDirectory({
           transform: translateY(-1px);
         }
       `}</style>
+
+      {/* ปุ่มเข้า Discord หลัก + ลิงก์กลุ่มตรงส่วนหัวเว็บ */}
+      {hasCommunityLinks ? (
+        <div className="rl-community-bar">
+          {discordInviteUrl?.trim() ? (
+            <a
+              href={discordInviteUrl.trim()}
+              target="_blank"
+              rel="noreferrer"
+              className="rl-join-btn"
+              style={{
+                background: "#5865F2",
+                boxShadow: "0 8px 24px rgba(88, 101, 242, 0.42)",
+              }}
+            >
+              <SocialIcon platform="discord" size={17} />
+              <span>{discordButtonText?.trim() || "เข้าร่วม Discord"}</span>
+            </a>
+          ) : null}
+
+          {groupUrl?.trim() ? (
+            <a
+              href={groupUrl.trim()}
+              target="_blank"
+              rel="noreferrer"
+              className="rl-join-btn"
+              style={{
+                background: gradient,
+                boxShadow: `0 8px 24px ${primaryColor}38`,
+              }}
+            >
+              <SocialIcon
+                platform={
+                  groupUrl.toLowerCase().includes("roblox")
+                    ? "roblox"
+                    : "website"
+                }
+                url={groupUrl}
+                size={16}
+              />
+              <span>{groupButtonText?.trim() || "เข้ากลุ่มของเรา"}</span>
+            </a>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* ช่องค้นหาและปุ่มกรองหมวดหมู่ */}
       <div className="rl-filter-wrap">
@@ -901,6 +1512,9 @@ export default function MemberDirectory({
                 const hasGlow = Boolean(m.cardGlow);
                 const hasAnimatedBorder = Boolean(m.cardAnimatedBorder);
                 const eff = getEffectColors(m, primaryColor);
+                const cornerTag = (m.cardTag || "").trim();
+                const cornerTagBg =
+                  (m.cardTagColor || "").trim() || primaryColor || "#ef4444";
 
                 return (
                   <article
@@ -911,6 +1525,10 @@ export default function MemberDirectory({
                     role="button"
                     tabIndex={0}
                     aria-label={`ดูการ์ดของ ${m.name}`}
+                    onPointerMove={(e) =>
+                      handleCardTiltMove(e, enable3dTilt, 8)
+                    }
+                    onPointerLeave={handleCardTiltLeave}
                     onClick={() => openMember(m, cat.name)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
@@ -929,6 +1547,22 @@ export default function MemberDirectory({
                       ["--card-glow-faint" as any]: `${eff.c1}2b`,
                     }}
                   >
+                    {/* แสงสะท้อนโฮโลแกรม 3 มิติ */}
+                    {enable3dTilt ? <div className="rl-holo-shine" /> : null}
+
+                    {/* ป้ายแท็กมุมการ์ด */}
+                    {cornerTag ? (
+                      <span
+                        className="rl-corner-tag"
+                        style={{
+                          background: cornerTagBg,
+                          color: getContrastText(cornerTagBg),
+                        }}
+                      >
+                        {cornerTag}
+                      </span>
+                    ) : null}
+
                     {hasBanner ? (
                       <div
                         style={{
@@ -1105,6 +1739,8 @@ export default function MemberDirectory({
             className={`rl-fly-card ${closing ? "is-closing" : ""}${
               modalHasGlow ? " rl-fly-has-glow" : ""
             }${modalHasAnimatedBorder ? " rl-fly-animated-border" : ""}`}
+            onPointerMove={(e) => handleCardTiltMove(e, enable3dTilt, 6)}
+            onPointerLeave={handleCardTiltLeave}
             onClick={(e) => e.stopPropagation()}
             style={{
               background: modalCardBg,
@@ -1117,6 +1753,24 @@ export default function MemberDirectory({
               ["--card-glow-faint" as any]: `${modalEffect.c1}2b`,
             }}
           >
+            {enable3dTilt ? <div className="rl-holo-shine" /> : null}
+
+            {modalTag ? (
+              <span
+                className="rl-corner-tag"
+                style={{
+                  top: 14,
+                  left: 14,
+                  fontSize: 11,
+                  padding: "4px 11px",
+                  background: modalTagBg,
+                  color: getContrastText(modalTagBg),
+                }}
+              >
+                {modalTag}
+              </span>
+            ) : null}
+
             <button
               type="button"
               className="rl-fly-close-x"
@@ -1390,6 +2044,66 @@ export default function MemberDirectory({
                   ))}
               </div>
             ) : null}
+
+            {/* ปุ่มแชร์ลิงก์การ์ด + บันทึกรูปการ์ดลงเครื่อง */}
+            <div className="rl-modal-actions">
+              <button
+                type="button"
+                className="rl-action-chip"
+                onClick={() => copyShareLink(activeMember.id)}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="18" cy="5" r="3" />
+                  <circle cx="6" cy="12" r="3" />
+                  <circle cx="18" cy="19" r="3" />
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                </svg>
+                <span>{copiedLink ? "คัดลอกลิงก์แล้ว ✓" : "แชร์ลิงก์การ์ด"}</span>
+              </button>
+
+              <button
+                type="button"
+                className="rl-action-chip"
+                disabled={savingImg}
+                onClick={handleSaveCardImage}
+                style={{
+                  background: gradient,
+                  borderColor: "rgba(255,255,255,0.28)",
+                }}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>
+                  {savingImg
+                    ? "กำลังสร้างรูป..."
+                    : savedImg
+                    ? "บันทึกรูปแล้ว ✓"
+                    : "บันทึกรูปการ์ด"}
+                </span>
+              </button>
+            </div>
           </div>
 
           <button
