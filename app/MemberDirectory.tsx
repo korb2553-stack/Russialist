@@ -1544,7 +1544,7 @@ function DiscordDecoration({ preset }: { preset?: string }) {
         <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
           <circle cx="60" cy="60" r="49" fill="none" stroke="#e11d48" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px #be123c)" }} />
           <path d="M30 24 C18 14, 20 2, 32 6 C28 12, 33 17, 38 20 Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1" />
-          <path d="M90 24 C102 14, 100 2, 88 6 C92 12, 87 17, 82 20 Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1" />
+          <path d="M90 24 C102 14, 100 2, 88 6 C92 12, 87 17, 82 20 Z" fill="#e11d48" stroke="#fda4af" stroke-width="1" />
           <path d="M84 102 Q98 114 108 104 L112 108 L106 98 L98 103 Z" fill="#e11d48" />
         </svg>
       );
@@ -1573,7 +1573,7 @@ function DiscordDecoration({ preset }: { preset?: string }) {
         <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
           <circle cx="60" cy="60" r="49" fill="none" stroke="#facc15" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #eab308)" }} />
           <polyline points="22,12 14,26 24,26 16,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
+          <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
           <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
           <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
         </svg>
@@ -2437,7 +2437,6 @@ export default function MemberDirectory({
         }
         .member-clickable {
           cursor: pointer;
-          transform-style: preserve-3d;
           transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
           transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
           -webkit-tap-highlight-color: transparent;
@@ -2570,9 +2569,14 @@ export default function MemberDirectory({
         .rl-eq-bars span:nth-child(3) {
           animation-delay: 0.4s;
         }
-        @keyframes rlBorderRotate {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
+        @property --rl-border-angle {
+          syntax: "<angle>";
+          initial-value: 0deg;
+          inherits: false;
+        }
+        @keyframes rlBorderAngleSpin {
+          0% { --rl-border-angle: 0deg; }
+          100% { --rl-border-angle: 360deg; }
         }
         @keyframes rlNeonPulse {
           0%, 100% {
@@ -2593,18 +2597,19 @@ export default function MemberDirectory({
           border-color: var(--card-effect-color) !important;
         }
         .member.member-animated-border {
+          position: relative;
+          isolation: isolate;
+          overflow: hidden !important;
           border-color: transparent !important;
         }
         .member.member-animated-border::before {
           content: "";
           position: absolute;
+          inset: 0;
           z-index: 0;
-          width: 240%;
-          aspect-ratio: 1 / 1;
-          left: -70%;
-          top: -70%;
+          border-radius: inherit;
           background: conic-gradient(
-            from 0deg,
+            from var(--rl-border-angle),
             transparent 0%,
             var(--card-effect-color) 18%,
             #ffffff 25%,
@@ -2615,7 +2620,7 @@ export default function MemberDirectory({
             var(--card-effect-color-2) 84%,
             transparent 100%
           );
-          animation: rlBorderRotate 3.4s linear infinite;
+          animation: rlBorderAngleSpin 3.4s linear infinite;
           pointer-events: none;
         }
         .member.member-animated-border::after {
@@ -2739,18 +2744,17 @@ export default function MemberDirectory({
           border-color: var(--card-effect-color) !important;
         }
         .rl-fly-card.rl-fly-animated-border {
+          isolation: isolate;
           border-color: transparent !important;
         }
         .rl-fly-card.rl-fly-animated-border::before {
           content: "";
           position: absolute;
+          inset: 0;
           z-index: 0;
-          width: 240%;
-          aspect-ratio: 1 / 1;
-          left: -70%;
-          top: -70%;
+          border-radius: inherit;
           background: conic-gradient(
-            from 0deg,
+            from var(--rl-border-angle),
             transparent 0%,
             var(--card-effect-color) 18%,
             #ffffff 25%,
@@ -2761,7 +2765,7 @@ export default function MemberDirectory({
             var(--card-effect-color-2) 84%,
             transparent 100%
           );
-          animation: rlBorderRotate 3.4s linear infinite;
+          animation: rlBorderAngleSpin 3.4s linear infinite;
           pointer-events: none;
         }
         .rl-fly-card.rl-fly-animated-border::after {
