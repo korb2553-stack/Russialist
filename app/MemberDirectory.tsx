@@ -4,6 +4,13 @@ import { nameStyle } from "@/lib/fonts";
 import { MemberBadges } from "@/lib/badges";
 import { getStatusLabel, MemberStatusBadge, StatusIcon } from "@/lib/status";
 
+type CapturedBadge = {
+  img: HTMLImageElement;
+  bg?: string;
+  border?: string;
+  isRound?: boolean;
+};
+
 function getMemberCardBackground(m: any, fallbackBg: string): string {
   const c1 = (m?.cardColor || "").trim();
   const c2 = (m?.cardColor2 || "").trim();
@@ -102,7 +109,6 @@ async function loadSafeImage(url?: string): Promise<HTMLImageElement | null> {
     return loadImageElement(clean);
   }
 
-  // 1) ลองดึงตรงแบบ CORS ก่อน
   try {
     const res = await fetch(clean, { mode: "cors" });
     if (res.ok) {
@@ -117,7 +123,6 @@ async function loadSafeImage(url?: string): Promise<HTMLImageElement | null> {
     // ข้ามไปใช้ proxy
   }
 
-  // 2) ดึงผ่าน /api/image-proxy เพื่อเลี่ยง CORS (เช่น รูปจาก Discord CDN)
   try {
     const proxyUrl = `/api/image-proxy?url=${encodeURIComponent(clean)}`;
     const res = await fetch(proxyUrl);
@@ -139,6 +144,104 @@ async function loadSafeImage(url?: string): Promise<HTMLImageElement | null> {
 function svgStringToImage(svg: string): Promise<HTMLImageElement | null> {
   const encoded = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   return loadImageElement(encoded, 3000);
+}
+
+async function captureModalBadgeImages(
+  container: HTMLElement | null
+): Promise<CapturedBadge[]> {
+  if (!container || typeof window === "undefined") return [];
+  const mediaNodes = Array.from(container.querySelectorAll("svg, img"));
+  const results: CapturedBadge[] = [];
+
+  for (const node of mediaNodes) {
+    let bg: string | undefined;
+    let border: string | undefined;
+    let isRound = false;
+
+    const parent = node.parentElement;
+    if (
+      parent &&
+      parent !== container &&
+      parent !== container.firstElementChild
+    ) {
+      const pStyle = window.getComputedStyle(parent);
+      if (
+        pStyle.backgroundColor &&
+        pStyle.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+        pStyle.backgroundColor !== "transparent"
+      ) {
+        bg = pStyle.backgroundColor;
+      }
+      if (
+        pStyle.borderWidth &&
+        parseFloat(pStyle.borderWidth) > 0 &&
+        pStyle.borderColor &&
+        pStyle.borderColor !== "rgba(0, 0, 0, 0)"
+      ) {
+        border = pStyle.borderColor;
+      }
+      if (pStyle.borderRadius && parseFloat(pStyle.borderRadius) >= 12) {
+        isRound = true;
+      }
+    }
+
+    if (node instanceof SVGSVGElement) {
+      const clone = node.cloneNode(true) as SVGSVGElement;
+      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      if (!clone.getAttribute("viewBox")) {
+        const rect = node.getBoundingClientRect();
+        const w = rect.width || Number(node.getAttribute("width")) || 24;
+        const h = rect.height || Number(node.getAttribute("height")) || 24;
+        clone.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      }
+      clone.setAttribute("width", "84");
+      clone.setAttribute("height", "84");
+      const computedColor = window.getComputedStyle(node).color;
+      if (computedColor) {
+        clone.style.color = computedColor;
+      }
+
+      const origShapes = node.querySelectorAll(
+        "path, circle, rect, polygon, ellipse, line, polyline"
+      );
+      const cloneShapes = clone.querySelectorAll(
+        "path, circle, rect, polygon, ellipse, line, polyline"
+      );
+      origShapes.forEach((origEl, idx) => {
+        const cEl = cloneShapes[idx] as SVGElement | undefined;
+        if (!cEl) return;
+        const cs = window.getComputedStyle(origEl);
+        if (
+          cs.fill &&
+          cs.fill !== "rgb(0, 0, 0)" &&
+          !cEl.getAttribute("fill")
+        ) {
+          cEl.setAttribute("fill", cs.fill);
+        }
+        if (
+          cs.stroke &&
+          cs.stroke !== "none" &&
+          !cEl.getAttribute("stroke")
+        ) {
+          cEl.setAttribute("stroke", cs.stroke);
+        }
+      });
+
+      const serialized = new XMLSerializer().serializeToString(clone);
+      const img = await svgStringToImage(serialized);
+      if (img) {
+        results.push({ img, bg, border, isRound });
+      }
+    } else if (node instanceof HTMLImageElement) {
+      const src = node.currentSrc || node.getAttribute("src") || "";
+      const img = await loadSafeImage(src);
+      if (img) {
+        results.push({ img, bg, border, isRound });
+      }
+    }
+  }
+
+  return results;
 }
 
 function getDecorationSvgString(preset?: string): string | null {
@@ -472,9 +575,9 @@ async function downloadMemberCardImage(
     useBrandColors: boolean;
     gradient: string;
     gradColors?: string[];
+    capturedBadges?: CapturedBadge[];
   }
 ) {
-  // โหลดฟอนต์ของสมาชิก (เช่น 8-Bit / Prompt) ให้พร้อมก่อนวาด
   const customFontName = (m?.nameFont || "").trim();
   const nameFontStack = customFontName
     ? `"${customFontName}", "Prompt", sans-serif`
@@ -490,11 +593,12 @@ async function downloadMemberCardImage(
     }
   }
 
-  // โหลดรูปภาพทั้งหมดล่วงหน้าผ่าน safe loader (แก้ปัญหา CORS รูปโปรไฟล์)
   const badgesList = Array.isArray(m?.badges) ? m.badges : [];
   const activeSocials = (m?.socials ?? []).filter(
     (s: any) => s.enabled !== false && s.url?.trim()
   );
+  const hasCapturedBadges =
+    Array.isArray(opts.capturedBadges) && opts.capturedBadges.length > 0;
 
   const [
     avatarImg,
@@ -502,7 +606,7 @@ async function downloadMemberCardImage(
     customDecImg,
     presetDecImg,
     customStatusImg,
-    badgeImgs,
+    fallbackBadgeImgs,
     socialIconImgs,
   ] = await Promise.all([
     loadSafeImage(m?.avatarUrl),
@@ -519,13 +623,15 @@ async function downloadMemberCardImage(
     m?.status === "custom" && m?.statusIconUrl
       ? loadSafeImage(m.statusIconUrl)
       : Promise.resolve(null),
-    Promise.all(
-      badgesList.map((b: any) =>
-        b?.type === "custom" && b?.iconUrl
-          ? loadSafeImage(b.iconUrl)
-          : svgStringToImage(getPresetBadgeSvgString(b?.preset))
-      )
-    ),
+    hasCapturedBadges
+      ? Promise.resolve([])
+      : Promise.all(
+          badgesList.map((b: any) =>
+            b?.type === "custom" && b?.iconUrl
+              ? loadSafeImage(b.iconUrl)
+              : svgStringToImage(getPresetBadgeSvgString(b?.preset))
+          )
+        ),
     Promise.all(
       activeSocials.map((s: any) =>
         svgStringToImage(getSocialIconSvgString(s.platform, s.url))
@@ -533,14 +639,19 @@ async function downloadMemberCardImage(
     ),
   ]);
 
+  const finalBadges: CapturedBadge[] = hasCapturedBadges
+    ? opts.capturedBadges!
+    : fallbackBadgeImgs
+        .filter((img): img is HTMLImageElement => Boolean(img))
+        .map((img) => ({ img }));
+
   const decoImg = customDecImg || presetDecImg;
 
-  // คำนวณขนาดความสูงการ์ดอัตโนมัติให้พอดีกับเนื้อหาเหมือนในเว็บ (ไม่เหลือที่ว่างโล่ง)
-  const W = 838; // 2x Retina ของการ์ด 375px + ขอบแสงเรือง
+  const W = 838;
   const pad = 44;
   const cardX = pad;
   const cardY = pad;
-  const cardW = W - pad * 2; // 750px
+  const cardW = W - pad * 2;
   const cardR = 48;
 
   const hasBanner = Boolean(m?.bannerUrl?.trim() || m?.bannerColor?.trim());
@@ -553,9 +664,9 @@ async function downloadMemberCardImage(
   const mCtx = measureCanvas.getContext("2d")!;
 
   const nameY = avatarCy + avatarR + 62;
-  const hasBadges = badgesList.length > 0;
+  const hasBadges = finalBadges.length > 0;
   const badgesY = nameY + 46;
-  const roleY = hasBadges ? badgesY + 48 : nameY + 48;
+  const roleY = hasBadges ? badgesY + 50 : nameY + 48;
 
   let cursorY = roleY;
 
@@ -606,14 +717,12 @@ async function downloadMemberCardImage(
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  // พื้นหลังมืดรอบนอก
   ctx.fillStyle = "#06070c";
   ctx.fillRect(0, 0, W, H);
 
   const eff = getEffectColors(m, opts.primaryColor);
   const hasEffect = Boolean(m?.cardGlow || m?.cardAnimatedBorder);
 
-  // แสงเรืองรอบนอกการ์ด (Neon Glow)
   if (hasEffect) {
     ctx.save();
     drawRoundedRect(ctx, cardX, cardY, cardW, cardH, cardR);
@@ -628,7 +737,6 @@ async function downloadMemberCardImage(
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, cardR);
   ctx.clip();
 
-  // พื้นหลังการ์ด (สีเดียว หรือ ไล่สีตามองศาจริง)
   const c1 = (m?.cardColor || "").trim() || "#0e1016";
   const c2 = (m?.cardColor2 || "").trim();
   const cutoutFill = c1.startsWith("rgba") ? "#0e1016" : c1;
@@ -651,7 +759,6 @@ async function downloadMemberCardImage(
   }
   ctx.fillRect(cardX, cardY, cardW, cardH);
 
-  // แสงเรืองด้านบนการ์ด
   const topGlow = ctx.createRadialGradient(
     W / 2,
     cardY + 120,
@@ -665,7 +772,6 @@ async function downloadMemberCardImage(
   ctx.fillStyle = topGlow;
   ctx.fillRect(cardX, cardY, cardW, cardH);
 
-  // แบนเนอร์สมาชิก
   if (hasBanner) {
     ctx.fillStyle = (m?.bannerColor || "").trim() || "#1e293b";
     ctx.fillRect(cardX, cardY, cardW, bannerH);
@@ -686,7 +792,6 @@ async function downloadMemberCardImage(
     }
   }
 
-  // ป้ายแท็กมุมซ้ายบน
   const tagText = (m?.cardTag || "").trim();
   if (tagText) {
     const tagBg = (m?.cardTagColor || "").trim() || opts.primaryColor || "#ef4444";
@@ -706,7 +811,6 @@ async function downloadMemberCardImage(
     ctx.fillText(upperTag, pillX + pillW / 2, pillY + pillH / 2 + 1);
   }
 
-  // รูปโปรไฟล์วงกลม
   ctx.save();
   ctx.beginPath();
   ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
@@ -751,14 +855,12 @@ async function downloadMemberCardImage(
   }
   ctx.restore();
 
-  // ขอบรูปโปรไฟล์
   ctx.beginPath();
   ctx.arc(avatarCx, avatarCy, avatarR + 2, 0, Math.PI * 2);
   ctx.lineWidth = 5;
   ctx.strokeStyle = opts.avatarBorderColor || eff.c1;
   ctx.stroke();
 
-  // กรอบตกแต่งรอบรูปโปรไฟล์ (Avatar Decoration)
   if (decoImg) {
     const decoSize = avatarR * 2 * 1.26;
     ctx.drawImage(
@@ -770,7 +872,6 @@ async function downloadMemberCardImage(
     );
   }
 
-  // ไอคอนสถานะมุมขวาล่างรูปโปรไฟล์
   if (m?.status && m.status !== "none") {
     const stR = Math.round(((Number(m.statusSize) || 26) * 1.25));
     const sx = avatarCx + avatarR * 0.72;
@@ -791,7 +892,6 @@ async function downloadMemberCardImage(
     );
   }
 
-  // ชื่อสมาชิก (รองรับฟอนต์พิเศษ + ไล่สีตามธีม/2 สี)
   const displayName = (m?.name || "MEMBER").trim();
   const baseNameSize = customFontName ? 42 : 48;
   const fittedNameSize = fitFontSize(
@@ -840,22 +940,37 @@ async function downloadMemberCardImage(
   }
   ctx.fillText(displayName, W / 2, nameY);
 
-  // ตราสัญลักษณ์ใต้ชื่อ (Badges)
   if (hasBadges) {
-    const badgeSize = 40;
+    const badgeSize = 44;
     const badgeGap = 12;
     const totalBadgesW =
-      badgesList.length * badgeSize + (badgesList.length - 1) * badgeGap;
+      finalBadges.length * badgeSize + (finalBadges.length - 1) * badgeGap;
     let bx = W / 2 - totalBadgesW / 2;
-    badgesImgsLoop: for (let i = 0; i < badgesList.length; i++) {
-      const bImg = badgeImgs[i];
-      if (!bImg) continue badgesImgsLoop;
-      ctx.drawImage(bImg, bx, badgesY - badgeSize / 2, badgeSize, badgeSize);
+    for (const item of finalBadges) {
+      if (item.bg) {
+        ctx.save();
+        drawRoundedRect(
+          ctx,
+          bx - 4,
+          badgesY - badgeSize / 2 - 4,
+          badgeSize + 8,
+          badgeSize + 8,
+          item.isRound ? (badgeSize + 8) / 2 : 10
+        );
+        ctx.fillStyle = item.bg;
+        ctx.fill();
+        if (item.border) {
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = item.border;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.drawImage(item.img, bx, badgesY - badgeSize / 2, badgeSize, badgeSize);
       bx += badgeSize + badgeGap;
     }
   }
 
-  // ยศ / ตำแหน่ง
   const roleText = (m?.title || categoryName || "").trim();
   const fittedRoleSize = fitFontSize(
     ctx,
@@ -872,7 +987,6 @@ async function downloadMemberCardImage(
   ctx.textBaseline = "middle";
   ctx.fillText(roleText, W / 2, roleY);
 
-  // แถบสถานะ (ไอคอน + ข้อความจัดกึ่งกลางคู่กัน)
   if (hasStatusPill) {
     const pillFontSize = fitFontSize(
       ctx,
@@ -917,7 +1031,6 @@ async function downloadMemberCardImage(
     ctx.fillText(stLabel, startX + iconR * 2 + gap, statusPillY + 1);
   }
 
-  // กล่องคำคม / Bio ประจำตัว (จัดกึ่งกลางเป๊ะ ไม่ใช้ maxWidth เพื่อเลี่ยงบั๊ก Safari)
   if (bioText && bioLines.length > 0) {
     const boxW = cardW - 88;
     const boxX = W / 2 - boxW / 2;
@@ -937,7 +1050,6 @@ async function downloadMemberCardImage(
     });
   }
 
-  // Discord ID
   if (hasDiscordId) {
     const idLabel = `ID: ${m.discordId}`;
     ctx.font = `600 22px monospace`;
@@ -956,7 +1068,6 @@ async function downloadMemberCardImage(
     ctx.fillText(idLabel, W / 2, discordIdY + 1);
   }
 
-  // ไอคอนโซเชียลวงกลมด้านล่าง (เหมือนในเว็บเป๊ะ)
   if (hasSocials) {
     const btnSize = 80;
     const btnGap = 20;
@@ -1036,7 +1147,6 @@ async function downloadMemberCardImage(
 
   ctx.restore();
 
-  // เส้นขอบการ์ดด้านนอกสุด
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, cardR);
   ctx.lineWidth = hasEffect ? 4 : 3;
   ctx.strokeStyle = hasEffect
@@ -1190,9 +1300,9 @@ function DiscordDecoration({ preset }: { preset?: string }) {
         <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
           <circle cx="60" cy="60" r="49" fill="none" stroke="#facc15" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #eab308)" }} />
           <polyline points="22,12 14,26 24,26 16,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
+          <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
+          <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
         </svg>
       );
     default:
@@ -1363,6 +1473,7 @@ export default function MemberDirectory({
   const [savingImg, setSavingImg] = useState(false);
   const [savedImg, setSavedImg] = useState(false);
   const deepLinkHandled = useRef(false);
+  const modalBadgesRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (deepLinkHandled.current || typeof window === "undefined") return;
@@ -1461,6 +1572,9 @@ export default function MemberDirectory({
     if (!activeMember || savingImg) return;
     setSavingImg(true);
     try {
+      const capturedBadges = await captureModalBadgeImages(
+        modalBadgesRef.current
+      );
       await downloadMemberCardImage(
         activeMember,
         selected?.categoryName || "",
@@ -1472,6 +1586,7 @@ export default function MemberDirectory({
           useBrandColors,
           gradient,
           gradColors,
+          capturedBadges,
         }
       );
       setSavedImg(true);
@@ -2549,7 +2664,10 @@ export default function MemberDirectory({
               {activeMember.name}
             </h2>
 
-            <div style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}>
+            <div
+              ref={modalBadgesRef}
+              style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}
+            >
               <MemberBadges badges={activeMember.badges} size={22} />
             </div>
 
