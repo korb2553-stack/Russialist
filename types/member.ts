@@ -137,6 +137,17 @@ export interface MemberPet {
   speed: number;
 }
 
+export const DEFAULT_MEMBER_PET: MemberPet = {
+  enabled: false,
+  animal: 'cat',
+  color: '#f97316',
+  outfit: 'none',
+  name: '',
+  quote: '',
+  patrolMode: 'around',
+  speed: 38,
+};
+
 export interface Member {
   id: string;
   name: string;
