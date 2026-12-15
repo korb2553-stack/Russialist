@@ -185,6 +185,11 @@ export default async function Home() {
         showDiscordId={!!c.display?.showDiscordId}
         useBrandColors={useBrandColors}
         memberColumns={Number(c.display?.memberColumns) || 3}
+        discordInviteUrl={site.discordInviteUrl}
+        discordButtonText={site.discordButtonText}
+        groupUrl={site.groupUrl}
+        groupButtonText={site.groupButtonText}
+        enable3dTilt={c.display?.card3dTilt !== false}
       />
 
       <MusicPlayer
@@ -201,4 +206,3 @@ export default async function Home() {
     </main>
   );
 }
-
