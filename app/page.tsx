@@ -112,7 +112,7 @@ export default async function Home() {
           background: var(--member-card-bg, ${cardBg}) !important;
           border-color: var(--member-card-border, ${cardBorderColor}) !important;
           position: relative !important;
-          overflow: hidden !important;
+          overflow: visible !important;
           padding: 0 18px 22px !important;
         }
         .member .avatar {
