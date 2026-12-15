@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { nameStyle } from "@/lib/fonts";
 import { MemberBadges } from "@/lib/badges";
 import { getStatusLabel, MemberStatusBadge, StatusIcon } from "@/lib/status";
@@ -16,6 +16,30 @@ function getMemberCardBackground(m: any, fallbackBg: string): string {
   return fallbackBg;
 }
 
+function getSolidCardFill(m: any, fallbackBg: string): string {
+  const bg = getMemberCardBackground(m, fallbackBg);
+  if (!bg || bg.startsWith("rgba")) return "#0e1016";
+  return bg;
+}
+
+function getEffectColors(m: any, primaryColor: string) {
+  const c1 = (
+    m?.cardEffectColor ||
+    m?.cardBorderColor ||
+    m?.cardColor2 ||
+    m?.cardColor ||
+    primaryColor ||
+    "#38bdf8"
+  ).trim();
+  const c2 = (
+    m?.cardColor2 ||
+    m?.cardColor ||
+    primaryColor ||
+    "#a855f7"
+  ).trim();
+  return { c1, c2 };
+}
+
 function socialBg(
   platform: string | undefined,
   url: string | undefined,
@@ -29,7 +53,7 @@ function socialBg(
   if (key.includes("tiktok")) return "#000000";
   if (key.includes("youtube") || key.includes("youtu.be")) return "#FF0000";
   if (key.includes("twitch")) return "#9146FF";
-  if (key.includes("roblox")) return "#E2231A";
+  if (key.includes("roblox")) return "#000000";
   if (key.includes("twitter") || key.includes("x.com") || /\bx\b/.test(key))
     return "#000000";
   return fallback;
@@ -278,12 +302,56 @@ export default function MemberDirectory({
   useBrandColors: boolean;
   memberColumns: number;
 }) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
   const [selected, setSelected] = useState<{
     member: any;
     categoryName: string;
   } | null>(null);
   const [closing, setClosing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const filteredSections = useMemo(() => {
+    return categories
+      .filter(
+        (cat: any) =>
+          selectedCategory === "all" || cat.id === selectedCategory
+      )
+      .map((cat: any) => {
+        const catMembers = members.filter((m: any) => {
+          if (m.categoryId !== cat.id) return false;
+          if (!normalizedQuery) return true;
+          const haystack = [
+            m.name,
+            m.title,
+            m.bio,
+            m.discordId,
+            m.statusText,
+            cat.name,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return haystack.includes(normalizedQuery);
+        });
+        return { cat, members: catMembers };
+      })
+      .filter((sec: any) => {
+        if (normalizedQuery) return sec.members.length > 0;
+        return true;
+      });
+  }, [categories, members, selectedCategory, normalizedQuery]);
+
+  const totalMatched = useMemo(
+    () =>
+      filteredSections.reduce(
+        (acc: number, sec: any) => acc + sec.members.length,
+        0
+      ),
+    [filteredSections]
+  );
 
   function openMember(member: any, categoryName: string) {
     setClosing(false);
@@ -314,7 +382,7 @@ export default function MemberDirectory({
     activeMember?.bannerUrl?.trim() || activeMember?.bannerColor?.trim()
   );
   const modalCardBg = activeMember
-    ? getMemberCardBackground(activeMember, cardBg)
+    ? getSolidCardFill(activeMember, cardBg)
     : cardBg;
   const modalCardBorder =
     activeMember?.cardBorderColor?.trim() || cardBorderColor;
@@ -328,10 +396,71 @@ export default function MemberDirectory({
   const modalStatusSize = activeMember
     ? Math.round((Number(activeMember.statusSize) || 26) * 1.25)
     : 32;
+  const modalHasGlow = Boolean(activeMember?.cardGlow);
+  const modalHasAnimatedBorder = Boolean(activeMember?.cardAnimatedBorder);
+  const modalEffect = activeMember
+    ? getEffectColors(activeMember, primaryColor)
+    : { c1: primaryColor, c2: primaryColor };
 
   return (
     <>
       <style>{`
+        .rl-filter-wrap {
+          max-width: 1120px;
+          margin: 0 auto 24px;
+          padding: 0 16px;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .rl-search-box {
+          position: relative;
+          display: flex;
+          align-items: center;
+          width: 100%;
+          max-width: 480px;
+          margin: 0 auto;
+        }
+        .rl-search-input {
+          width: 100%;
+          padding: 11px 40px 11px 40px;
+          border-radius: 999px;
+          border: 1px solid;
+          font-size: 14px;
+          color: #ffffff;
+          outline: none;
+          transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .rl-search-input::placeholder {
+          color: rgba(255, 255, 255, 0.45);
+        }
+        .rl-search-input:focus {
+          border-color: ${primaryColor} !important;
+          box-shadow: 0 0 0 3px ${primaryColor}26;
+        }
+        .rl-cat-pills {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .rl-cat-pill {
+          padding: 7px 14px;
+          border-radius: 999px;
+          border: 1px solid;
+          font-size: 12px;
+          font-weight: 700;
+          letter-spacing: 0.04em;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          transition: transform 0.16s ease, opacity 0.16s ease, box-shadow 0.16s ease;
+        }
+        .rl-cat-pill:hover {
+          transform: translateY(-1px);
+        }
         .member-clickable {
           cursor: pointer;
           transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
@@ -339,10 +468,74 @@ export default function MemberDirectory({
         }
         .member-clickable:hover {
           transform: translateY(-4px);
-          box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
         }
         .member-clickable:active {
           transform: scale(0.97);
+        }
+        @keyframes rlBorderRotate {
+          0% {
+            transform: rotate(0deg);
+          }
+          100% {
+            transform: rotate(360deg);
+          }
+        }
+        @keyframes rlNeonPulse {
+          0%, 100% {
+            box-shadow:
+              0 0 16px var(--card-glow-soft),
+              0 0 32px var(--card-glow-faint),
+              inset 0 0 12px var(--card-glow-faint);
+          }
+          50% {
+            box-shadow:
+              0 0 24px var(--card-glow-strong),
+              0 0 46px var(--card-glow-soft),
+              inset 0 0 18px var(--card-glow-soft);
+          }
+        }
+        .member.member-has-glow {
+          animation: rlNeonPulse 2.8s ease-in-out infinite;
+          border-color: var(--card-effect-color) !important;
+        }
+        .member.member-animated-border {
+          border-color: transparent !important;
+        }
+        .member.member-animated-border::before {
+          content: "";
+          position: absolute;
+          z-index: 0;
+          width: 240%;
+          aspect-ratio: 1 / 1;
+          left: -70%;
+          top: -70%;
+          background: conic-gradient(
+            from 0deg,
+            transparent 0%,
+            var(--card-effect-color) 18%,
+            #ffffff 25%,
+            var(--card-effect-color) 32%,
+            transparent 50%,
+            var(--card-effect-color-2) 72%,
+            #ffffff 78%,
+            var(--card-effect-color-2) 84%,
+            transparent 100%
+          );
+          animation: rlBorderRotate 3.4s linear infinite;
+          pointer-events: none;
+        }
+        .member.member-animated-border::after {
+          content: "";
+          position: absolute;
+          z-index: 1;
+          inset: 2px;
+          border-radius: 16px;
+          background: var(--member-solid-bg, #0e1016);
+          pointer-events: none;
+        }
+        .member.member-animated-border > * {
+          position: relative;
+          z-index: 2;
         }
         @keyframes rlBackdropFadeIn {
           from { opacity: 0; }
@@ -396,7 +589,7 @@ export default function MemberDirectory({
         }
         .rl-fly-card {
           width: 100%;
-          max-width: 360px;
+          max-width: 370px;
           border-radius: 24px;
           border: 1.5px solid;
           box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78), 0 0 36px rgba(255, 255, 255, 0.06);
@@ -411,11 +604,55 @@ export default function MemberDirectory({
         .rl-fly-card.is-closing {
           animation: rlCardFlyOut 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
         }
-        .rl-fly-close-x {
+        .rl-fly-card.rl-fly-has-glow {
+          animation: rlCardFlyIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+            rlNeonPulse 2.8s ease-in-out infinite;
+          border-color: var(--card-effect-color) !important;
+        }
+        .rl-fly-card.rl-fly-animated-border {
+          border-color: transparent !important;
+        }
+        .rl-fly-card.rl-fly-animated-border::before {
+          content: "";
           position: absolute;
+          z-index: 0;
+          width: 240%;
+          aspect-ratio: 1 / 1;
+          left: -70%;
+          top: -70%;
+          background: conic-gradient(
+            from 0deg,
+            transparent 0%,
+            var(--card-effect-color) 18%,
+            #ffffff 25%,
+            var(--card-effect-color) 32%,
+            transparent 50%,
+            var(--card-effect-color-2) 72%,
+            #ffffff 78%,
+            var(--card-effect-color-2) 84%,
+            transparent 100%
+          );
+          animation: rlBorderRotate 3.4s linear infinite;
+          pointer-events: none;
+        }
+        .rl-fly-card.rl-fly-animated-border::after {
+          content: "";
+          position: absolute;
+          z-index: 1;
+          inset: 2.5px;
+          border-radius: 21.5px;
+          background: var(--member-solid-bg, #0e1016);
+          pointer-events: none;
+        }
+        .rl-fly-card.rl-fly-animated-border > * {
+          position: relative;
+          z-index: 2;
+        }
+        .rl-fly-close-x {
+          position: absolute !important;
           top: 12px;
           right: 12px;
-          z-index: 25;
+          z-index: 25 !important;
           width: 36px;
           height: 36px;
           border-radius: 50%;
@@ -456,8 +693,178 @@ export default function MemberDirectory({
         }
       `}</style>
 
+      {/* ช่องค้นหาและปุ่มกรองหมวดหมู่ */}
+      <div className="rl-filter-wrap">
+        <div className="rl-search-box">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={mutedColor}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{
+              position: "absolute",
+              left: 15,
+              pointerEvents: "none",
+            }}
+          >
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="text"
+            className="rl-search-input"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="ค้นหาชื่อสมาชิก, ตำแหน่ง, Bio หรือ Discord ID..."
+            style={{
+              background: cardBg,
+              borderColor: cardBorderColor,
+            }}
+          />
+          {searchQuery ? (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="ล้างคำค้นหา"
+              style={{
+                position: "absolute",
+                right: 10,
+                width: 24,
+                height: 24,
+                borderRadius: "50%",
+                border: "none",
+                background: "rgba(255,255,255,0.12)",
+                color: "#fff",
+                fontSize: 12,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              ✕
+            </button>
+          ) : null}
+        </div>
+
+        {categories.length > 1 ? (
+          <div className="rl-cat-pills">
+            <button
+              type="button"
+              className="rl-cat-pill"
+              onClick={() => setSelectedCategory("all")}
+              style={{
+                background: selectedCategory === "all" ? gradient : cardBg,
+                borderColor:
+                  selectedCategory === "all"
+                    ? "rgba(255,255,255,0.35)"
+                    : cardBorderColor,
+                color: "#ffffff",
+                boxShadow:
+                  selectedCategory === "all"
+                    ? `0 6px 18px ${primaryColor}33`
+                    : "none",
+              }}
+            >
+              <span>ทั้งหมด</span>
+              <span
+                style={{
+                  fontSize: 10,
+                  padding: "1px 7px",
+                  borderRadius: 999,
+                  background: "rgba(0,0,0,0.32)",
+                }}
+              >
+                {members.length}
+              </span>
+            </button>
+
+            {categories.map((cat: any) => {
+              const count = members.filter(
+                (m: any) => m.categoryId === cat.id
+              ).length;
+              const isActive = selectedCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className="rl-cat-pill"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  style={{
+                    background: isActive ? gradient : cardBg,
+                    borderColor: isActive
+                      ? "rgba(255,255,255,0.35)"
+                      : cardBorderColor,
+                    color: "#ffffff",
+                    boxShadow: isActive
+                      ? `0 6px 18px ${primaryColor}33`
+                      : "none",
+                  }}
+                >
+                  <span>{cat.name}</span>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      padding: "1px 7px",
+                      borderRadius: 999,
+                      background: "rgba(0,0,0,0.32)",
+                    }}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+
+      {totalMatched === 0 && (normalizedQuery || selectedCategory !== "all") ? (
+        <div
+          style={{
+            maxWidth: 460,
+            margin: "24px auto 48px",
+            padding: "28px 20px",
+            borderRadius: 18,
+            background: cardBg,
+            border: `1px solid ${cardBorderColor}`,
+            textAlign: "center",
+          }}
+        >
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
+            ไม่พบสมาชิกที่ค้นหา
+          </div>
+          <div style={{ fontSize: 13, color: mutedColor, marginBottom: 14 }}>
+            ลองค้นหาด้วยคำอื่น หรือกดปุ่มด้านล่างเพื่อแสดงสมาชิกทั้งหมด
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery("");
+              setSelectedCategory("all");
+            }}
+            style={{
+              padding: "8px 18px",
+              borderRadius: 999,
+              border: "1px solid rgba(255,255,255,0.22)",
+              background: gradient,
+              color: "#fff",
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            แสดงสมาชิกทั้งหมด
+          </button>
+        </div>
+      ) : null}
+
       <div className="sections">
-        {categories.map((cat: any) => (
+        {filteredSections.map(({ cat, members: catMembers }: any) => (
           <section className="category" key={cat.id}>
             <div className="category-head">
               <h2
@@ -480,190 +887,206 @@ export default function MemberDirectory({
                 ),
               }}
             >
-              {members
-                .filter((m: any) => m.categoryId === cat.id)
-                .map((m: any) => {
-                  const hasBanner = Boolean(
-                    m.bannerUrl?.trim() || m.bannerColor?.trim()
-                  );
-                  const memberCardBg = getMemberCardBackground(m, cardBg);
-                  const memberCardBorder =
-                    m.cardBorderColor?.trim() || cardBorderColor;
-                  const memberCutout =
-                    m.cardColor?.trim() || m.cardColor2?.trim() || "#0e1016";
-                  const statusSize = Number(m.statusSize) || 26;
+              {catMembers.map((m: any) => {
+                const hasBanner = Boolean(
+                  m.bannerUrl?.trim() || m.bannerColor?.trim()
+                );
+                const memberCardBg = getMemberCardBackground(m, cardBg);
+                const memberSolidBg = getSolidCardFill(m, cardBg);
+                const memberCardBorder =
+                  m.cardBorderColor?.trim() || cardBorderColor;
+                const memberCutout =
+                  m.cardColor?.trim() || m.cardColor2?.trim() || "#0e1016";
+                const statusSize = Number(m.statusSize) || 26;
+                const hasGlow = Boolean(m.cardGlow);
+                const hasAnimatedBorder = Boolean(m.cardAnimatedBorder);
+                const eff = getEffectColors(m, primaryColor);
 
-                  return (
-                    <article
-                      className="member member-clickable"
-                      key={m.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`ดูการ์ดของ ${m.name}`}
-                      onClick={() => openMember(m, cat.name)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          openMember(m, cat.name);
-                        }
-                      }}
-                      style={{
-                        ["--member-card-bg" as any]: memberCardBg,
-                        ["--member-card-border" as any]: memberCardBorder,
-                      }}
-                    >
-                      {hasBanner ? (
-                        <div
-                          style={{
-                            width: "calc(100% + 36px)",
-                            marginLeft: -18,
-                            marginRight: -18,
-                            height: 92,
-                            background:
-                              m.bannerColor?.trim() ||
-                              "linear-gradient(120deg, #1e293b, #0f172a)",
-                            position: "relative",
-                            overflow: "hidden",
-                          }}
-                        >
-                          {m.bannerUrl?.trim() ? (
-                            <img
-                              src={m.bannerUrl.trim()}
-                              alt=""
-                              aria-hidden="true"
-                              style={{
-                                width: "100%",
-                                height: "100%",
-                                objectFit: "cover",
-                                display: "block",
-                              }}
-                            />
-                          ) : null}
-                        </div>
-                      ) : null}
-
+                return (
+                  <article
+                    className={`member member-clickable${
+                      hasGlow ? " member-has-glow" : ""
+                    }${hasAnimatedBorder ? " member-animated-border" : ""}`}
+                    key={m.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`ดูการ์ดของ ${m.name}`}
+                    onClick={() => openMember(m, cat.name)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openMember(m, cat.name);
+                      }
+                    }}
+                    style={{
+                      ["--member-card-bg" as any]: memberCardBg,
+                      ["--member-solid-bg" as any]: memberSolidBg,
+                      ["--member-card-border" as any]: memberCardBorder,
+                      ["--card-effect-color" as any]: eff.c1,
+                      ["--card-effect-color-2" as any]: eff.c2,
+                      ["--card-glow-strong" as any]: `${eff.c1}aa`,
+                      ["--card-glow-soft" as any]: `${eff.c1}66`,
+                      ["--card-glow-faint" as any]: `${eff.c1}2b`,
+                    }}
+                  >
+                    {hasBanner ? (
                       <div
                         style={{
-                          position: "relative",
-                          width: 92,
+                          width: hasAnimatedBorder
+                            ? "calc(100% + 32px)"
+                            : "calc(100% + 36px)",
+                          marginLeft: hasAnimatedBorder ? -16 : -18,
+                          marginRight: hasAnimatedBorder ? -16 : -18,
+                          marginTop: hasAnimatedBorder ? 2 : 0,
+                          borderRadius: hasAnimatedBorder
+                            ? "16px 16px 0 0"
+                            : undefined,
                           height: 92,
-                          margin: hasBanner
-                            ? "-46px auto 12px"
-                            : "22px auto 12px",
-                          zIndex: 3,
+                          background:
+                            m.bannerColor?.trim() ||
+                            "linear-gradient(120deg, #1e293b, #0f172a)",
+                          position: "relative",
+                          overflow: "hidden",
                         }}
                       >
-                        <img
-                          className="avatar"
-                          src={
-                            m.avatarUrl ||
-                            "https://placehold.co/200x200/14161e/ffffff?text=R"
-                          }
-                          alt={m.name}
-                          style={{
-                            width: "100%",
-                            height: "100%",
-                            margin: 0,
-                            display: "block",
-                            background: memberCutout,
-                          }}
-                        />
-                        {m.avatarDecorationUrl ? (
+                        {m.bannerUrl?.trim() ? (
                           <img
-                            src={m.avatarDecorationUrl}
+                            src={m.bannerUrl.trim()}
                             alt=""
                             aria-hidden="true"
                             style={{
-                              position: "absolute",
-                              top: "50%",
-                              left: "50%",
-                              width: "126%",
-                              height: "126%",
-                              transform: "translate(-50%, -50%)",
-                              objectFit: "contain",
-                              pointerEvents: "none",
-                              zIndex: 2,
+                              width: "100%",
+                              height: "100%",
+                              objectFit: "cover",
+                              display: "block",
                             }}
                           />
-                        ) : m.avatarDecorationPreset &&
-                          m.avatarDecorationPreset !== "none" ? (
-                          <div
-                            aria-hidden="true"
-                            style={{
-                              position: "absolute",
-                              top: "50%",
-                              left: "50%",
-                              width: "126%",
-                              height: "126%",
-                              transform: "translate(-50%, -50%)",
-                              pointerEvents: "none",
-                              zIndex: 2,
-                            }}
-                          >
-                            <DiscordDecoration
-                              preset={m.avatarDecorationPreset}
-                            />
-                          </div>
                         ) : null}
-                        <MemberStatusBadge
-                          status={m.status}
-                          statusText={m.statusText}
-                          statusIconUrl={m.statusIconUrl}
-                          statusColor={m.statusColor}
-                          cutoutColor={memberCutout}
-                          size={statusSize}
-                        />
                       </div>
-                      <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
-                      <MemberBadges badges={m.badges} />
-                      <div className="role">{m.title || cat.name}</div>
-                      {showDiscordId && m.discordId ? (
-                        <div
+                    ) : null}
+
+                    <div
+                      style={{
+                        position: "relative",
+                        width: 92,
+                        height: 92,
+                        margin: hasBanner
+                          ? "-46px auto 12px"
+                          : "22px auto 12px",
+                        zIndex: 3,
+                      }}
+                    >
+                      <img
+                        className="avatar"
+                        src={
+                          m.avatarUrl ||
+                          "https://placehold.co/200x200/14161e/ffffff?text=R"
+                        }
+                        alt={m.name}
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          margin: 0,
+                          display: "block",
+                          background: memberCutout,
+                        }}
+                      />
+                      {m.avatarDecorationUrl ? (
+                        <img
+                          src={m.avatarDecorationUrl}
+                          alt=""
+                          aria-hidden="true"
                           style={{
-                            fontSize: 10,
-                            color: mutedColor,
-                            marginTop: 5,
+                            position: "absolute",
+                            top: "50%",
+                            left: "50%",
+                            width: "126%",
+                            height: "126%",
+                            transform: "translate(-50%, -50%)",
+                            objectFit: "contain",
+                            pointerEvents: "none",
+                            zIndex: 2,
+                          }}
+                        />
+                      ) : m.avatarDecorationPreset &&
+                        m.avatarDecorationPreset !== "none" ? (
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            position: "absolute",
+                            top: "50%",
+                            left: "50%",
+                            width: "126%",
+                            height: "126%",
+                            transform: "translate(-50%, -50%)",
+                            pointerEvents: "none",
+                            zIndex: 2,
                           }}
                         >
-                          {m.discordId}
+                          <DiscordDecoration
+                            preset={m.avatarDecorationPreset}
+                          />
                         </div>
                       ) : null}
-                      <div className="socials">
-                        {(m.socials ?? [])
-                          .filter(
-                            (s: any) => s.enabled !== false && s.url?.trim()
-                          )
-                          .map((s: any, i: number) => (
-                            <a
-                              key={i}
-                              href={s.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              title={s.platform}
-                              aria-label={s.platform}
-                              onClick={(e) => e.stopPropagation()}
-                              style={{
-                                background: useBrandColors
-                                  ? socialBg(s.platform, s.url, gradient)
-                                  : gradient,
-                                border: "1px solid rgba(255,255,255,0.18)",
-                                width: 36,
-                                height: 36,
-                                borderRadius: "50%",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                padding: 0,
-                                color: "#fff",
-                              }}
-                            >
-                              <SocialIcon platform={s.platform} url={s.url} />
-                            </a>
-                          ))}
+                      <MemberStatusBadge
+                        status={m.status}
+                        statusText={m.statusText}
+                        statusIconUrl={m.statusIconUrl}
+                        statusColor={m.statusColor}
+                        cutoutColor={memberCutout}
+                        size={statusSize}
+                      />
+                    </div>
+                    <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
+                    <MemberBadges badges={m.badges} />
+                    <div className="role">{m.title || cat.name}</div>
+                    {showDiscordId && m.discordId ? (
+                      <div
+                        style={{
+                          fontSize: 10,
+                          color: mutedColor,
+                          marginTop: 5,
+                        }}
+                      >
+                        {m.discordId}
                       </div>
-                    </article>
-                  );
-                })}
+                    ) : null}
+                    <div className="socials">
+                      {(m.socials ?? [])
+                        .filter(
+                          (s: any) => s.enabled !== false && s.url?.trim()
+                        )
+                        .map((s: any, i: number) => (
+                          <a
+                            key={i}
+                            href={s.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={s.platform}
+                            aria-label={s.platform}
+                            onClick={(e) => e.stopPropagation()}
+                            style={{
+                              background: useBrandColors
+                                ? socialBg(s.platform, s.url, gradient)
+                                : gradient,
+                              border: "1px solid rgba(255,255,255,0.18)",
+                              width: 36,
+                              height: 36,
+                              borderRadius: "50%",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              padding: 0,
+                              color: "#fff",
+                            }}
+                          >
+                            <SocialIcon platform={s.platform} url={s.url} />
+                          </a>
+                        ))}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </section>
         ))}
@@ -679,11 +1102,19 @@ export default function MemberDirectory({
           aria-label={`ข้อมูลสมาชิก ${activeMember.name}`}
         >
           <div
-            className={`rl-fly-card ${closing ? "is-closing" : ""}`}
+            className={`rl-fly-card ${closing ? "is-closing" : ""}${
+              modalHasGlow ? " rl-fly-has-glow" : ""
+            }${modalHasAnimatedBorder ? " rl-fly-animated-border" : ""}`}
             onClick={(e) => e.stopPropagation()}
             style={{
               background: modalCardBg,
               borderColor: modalCardBorder,
+              ["--member-solid-bg" as any]: modalCardBg,
+              ["--card-effect-color" as any]: modalEffect.c1,
+              ["--card-effect-color-2" as any]: modalEffect.c2,
+              ["--card-glow-strong" as any]: `${modalEffect.c1}aa`,
+              ["--card-glow-soft" as any]: `${modalEffect.c1}66`,
+              ["--card-glow-faint" as any]: `${modalEffect.c1}2b`,
             }}
           >
             <button
@@ -710,9 +1141,15 @@ export default function MemberDirectory({
             {modalHasBanner ? (
               <div
                 style={{
-                  width: "calc(100% + 44px)",
-                  marginLeft: -22,
-                  marginRight: -22,
+                  width: modalHasAnimatedBorder
+                    ? "calc(100% + 39px)"
+                    : "calc(100% + 44px)",
+                  marginLeft: modalHasAnimatedBorder ? -19.5 : -22,
+                  marginRight: modalHasAnimatedBorder ? -19.5 : -22,
+                  marginTop: modalHasAnimatedBorder ? 2.5 : 0,
+                  borderRadius: modalHasAnimatedBorder
+                    ? "21.5px 21.5px 0 0"
+                    : undefined,
                   height: 124,
                   background:
                     activeMember.bannerColor?.trim() ||
@@ -860,6 +1297,26 @@ export default function MemberDirectory({
                   size={16}
                 />
                 <span>{modalStatusLabel}</span>
+              </div>
+            ) : null}
+
+            {/* คำคม / Bio ประจำตัว */}
+            {activeMember.bio?.trim() ? (
+              <div
+                style={{
+                  margin: "0 auto 14px",
+                  padding: "11px 14px",
+                  borderRadius: 14,
+                  background: "rgba(0, 0, 0, 0.34)",
+                  border: "1px solid rgba(255, 255, 255, 0.12)",
+                  fontSize: 13,
+                  lineHeight: 1.55,
+                  color: "#e2e8f0",
+                  whiteSpace: "pre-line",
+                  wordBreak: "break-word",
+                }}
+              >
+                {activeMember.bio.trim()}
               </div>
             ) : null}
 
