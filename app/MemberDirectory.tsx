@@ -11,6 +11,22 @@ type CapturedBadge = {
   isRound?: boolean;
 };
 
+type LiveDiscordInfo = {
+  discordStatus: "online" | "idle" | "dnd" | "offline";
+  customStatus?: string;
+  gameName?: string;
+  spotify?: {
+    song: string;
+    artist: string;
+    albumArt?: string;
+  };
+  avatarUrl?: string;
+};
+
+type AmbientEffectMode = "embers" | "snow" | "sakura" | "none";
+
+const LIKES_STORAGE_KEY = "rl_member_likes_v1";
+
 function getMemberCardBackground(m: any, fallbackBg: string): string {
   const c1 = (m?.cardColor || "").trim();
   const c2 = (m?.cardColor2 || "").trim();
@@ -85,7 +101,10 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-function loadImageElement(src: string, timeoutMs = 6000): Promise<HTMLImageElement | null> {
+function loadImageElement(
+  src: string,
+  timeoutMs = 6000
+): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     if (!src) return resolve(null);
     const img = new Image();
@@ -794,7 +813,8 @@ async function downloadMemberCardImage(
 
   const tagText = (m?.cardTag || "").trim();
   if (tagText) {
-    const tagBg = (m?.cardTagColor || "").trim() || opts.primaryColor || "#ef4444";
+    const tagBg =
+      (m?.cardTagColor || "").trim() || opts.primaryColor || "#ef4444";
     ctx.font = `800 22px "Prompt", sans-serif`;
     const upperTag = tagText.toUpperCase();
     const tw = ctx.measureText(upperTag).width;
@@ -873,7 +893,7 @@ async function downloadMemberCardImage(
   }
 
   if (m?.status && m.status !== "none") {
-    const stR = Math.round(((Number(m.statusSize) || 26) * 1.25));
+    const stR = Math.round((Number(m.statusSize) || 26) * 1.25);
     const sx = avatarCx + avatarR * 0.72;
     const sy = avatarCy + avatarR * 0.72;
     ctx.beginPath();
@@ -906,9 +926,16 @@ async function downloadMemberCardImage(
   ctx.font = `800 ${fittedNameSize}px ${nameFontStack}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const measuredNameW = Math.min(cardW - 84, ctx.measureText(displayName).width);
+  const measuredNameW = Math.min(
+    cardW - 84,
+    ctx.measureText(displayName).width
+  );
 
-  if (m?.nameThemeGradient && Array.isArray(opts.gradColors) && opts.gradColors.length >= 2) {
+  if (
+    m?.nameThemeGradient &&
+    Array.isArray(opts.gradColors) &&
+    opts.gradColors.length >= 2
+  ) {
     const ng = ctx.createLinearGradient(
       W / 2 - measuredNameW / 2,
       nameY,
@@ -966,7 +993,13 @@ async function downloadMemberCardImage(
         }
         ctx.restore();
       }
-      ctx.drawImage(item.img, bx, badgesY - badgeSize / 2, badgeSize, badgeSize);
+      ctx.drawImage(
+        item.img,
+        bx,
+        badgesY - badgeSize / 2,
+        badgeSize,
+        badgeSize
+      );
       bx += badgeSize + badgeGap;
     }
   }
@@ -1007,7 +1040,14 @@ async function downloadMemberCardImage(
     const pillX = W / 2 - pillW / 2;
 
     ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
-    drawRoundedRect(ctx, pillX, statusPillY - pillH / 2, pillW, pillH, pillH / 2);
+    drawRoundedRect(
+      ctx,
+      pillX,
+      statusPillY - pillH / 2,
+      pillW,
+      pillH,
+      pillH / 2
+    );
     ctx.fill();
     ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
     ctx.lineWidth = 2;
@@ -1180,6 +1220,158 @@ async function downloadMemberCardImage(
   });
 }
 
+function AmbientParticlesCanvas({
+  mode,
+  primaryColor,
+}: {
+  mode: AmbientEffectMode;
+  primaryColor: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (mode === "none") return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let animId = 0;
+    let width = (canvas.width = window.innerWidth);
+    let height = (canvas.height = window.innerHeight);
+
+    const onResize = () => {
+      if (!canvas) return;
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    };
+    window.addEventListener("resize", onResize);
+
+    const count = width < 640 ? 28 : 48;
+    const emberPalette = [
+      primaryColor || "#ef4444",
+      "#f97316",
+      "#fbbf24",
+      "#fb7185",
+    ];
+
+    const particles = Array.from({ length: count }, (_, idx) => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r:
+        mode === "embers"
+          ? 1.5 + Math.random() * 2.8
+          : mode === "snow"
+          ? 1.8 + Math.random() * 3.2
+          : 4 + Math.random() * 4.5,
+      vx: (Math.random() - 0.5) * (mode === "sakura" ? 1.2 : 0.6),
+      vy:
+        mode === "embers"
+          ? -(0.55 + Math.random() * 1.35)
+          : mode === "snow"
+          ? 0.55 + Math.random() * 1.15
+          : 0.75 + Math.random() * 1.2,
+      alpha: 0.35 + Math.random() * 0.55,
+      phase: Math.random() * Math.PI * 2,
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 0.04,
+      color: emberPalette[idx % emberPalette.length],
+    }));
+
+    const render = () => {
+      ctx.clearRect(0, 0, width, height);
+
+      for (const p of particles) {
+        p.phase += 0.025;
+        p.rot += p.vRot;
+        p.x += p.vx + Math.sin(p.phase) * 0.45;
+        p.y += p.vy;
+
+        if (mode === "embers") {
+          if (p.y < -20) {
+            p.y = height + 16;
+            p.x = Math.random() * width;
+          }
+          if (p.x < -20) p.x = width + 20;
+          if (p.x > width + 20) p.x = -20;
+
+          const flicker = p.alpha * (0.7 + 0.3 * Math.sin(p.phase * 2));
+          ctx.save();
+          ctx.globalAlpha = Math.max(0.1, Math.min(1, flicker));
+          ctx.shadowBlur = 10;
+          ctx.shadowColor = p.color;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (mode === "snow") {
+          if (p.y > height + 20) {
+            p.y = -16;
+            p.x = Math.random() * width;
+          }
+          if (p.x < -20) p.x = width + 20;
+          if (p.x > width + 20) p.x = -20;
+
+          ctx.save();
+          ctx.globalAlpha = p.alpha;
+          ctx.fillStyle = "#e0f2fe";
+          ctx.shadowBlur = 6;
+          ctx.shadowColor = "rgba(186, 230, 253, 0.7)";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (mode === "sakura") {
+          if (p.y > height + 24) {
+            p.y = -20;
+            p.x = Math.random() * width;
+          }
+          if (p.x < -24) p.x = width + 24;
+          if (p.x > width + 24) p.x = -24;
+
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = p.alpha;
+          ctx.fillStyle = "#f9a8d4";
+          ctx.beginPath();
+          ctx.moveTo(0, -p.r);
+          ctx.bezierCurveTo(p.r, -p.r, p.r, p.r, 0, p.r * 1.2);
+          ctx.bezierCurveTo(-p.r, p.r, -p.r, -p.r, 0, -p.r);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      animId = requestAnimationFrame(render);
+    };
+
+    animId = requestAnimationFrame(render);
+    return () => {
+      cancelAnimationFrame(animId);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [mode, primaryColor]);
+
+  if (mode === "none") return null;
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{
+        position: "fixed",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        pointerEvents: "none",
+        zIndex: 1,
+      }}
+    />
+  );
+}
+
 function DiscordDecoration({ preset }: { preset?: string }) {
   switch (preset) {
     case "nitro-neon":
@@ -1300,9 +1492,9 @@ function DiscordDecoration({ preset }: { preset?: string }) {
         <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
           <circle cx="60" cy="60" r="49" fill="none" stroke="#facc15" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #eab308)" }} />
           <polyline points="22,12 14,26 24,26 16,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
-          <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
-          <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
+          <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
     default:
@@ -1441,6 +1633,9 @@ export default function MemberDirectory({
   groupUrl,
   groupButtonText,
   enable3dTilt = true,
+  announcements,
+  announcementText,
+  ambientEffect = "embers",
 }: {
   categories: any[];
   members: any[];
@@ -1460,21 +1655,191 @@ export default function MemberDirectory({
   groupUrl?: string;
   groupButtonText?: string;
   enable3dTilt?: boolean;
+  announcements?: string[];
+  announcementText?: string;
+  ambientEffect?: AmbientEffectMode;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [selected, setSelected] = useState<{
-    member: any;
-    categoryName: string;
-  } | null>(null);
+  const [sortBy, setSortBy] = useState<"default" | "likes">("default");
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [selectedCategoryName, setSelectedCategoryName] = useState("");
   const [closing, setClosing] = useState(false);
+  const [isFlipped, setIsFlipped] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [savingImg, setSavingImg] = useState(false);
   const [savedImg, setSavedImg] = useState(false);
+
+  // เอฟเฟกต์ฉากหลัง (ละอองไฟ / หิมะ / ซากุระ / ปิด)
+  const [effectMode, setEffectMode] = useState<AmbientEffectMode>(
+    ambientEffect || "embers"
+  );
+
+  // ยอดหัวใจ & สถานะกดถูกใจ
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+  const [extraLikes, setExtraLikes] = useState<Record<string, number>>({});
+  const [justLikedId, setJustLikedId] = useState<string | null>(null);
+
+  // สถานะซิงค์ Discord เรียลไทม์ผ่าน Lanyard
+  const [liveDiscordMap, setLiveDiscordMap] = useState<
+    Record<string, LiveDiscordInfo>
+  >({});
+
+  // เพลงประจำตัวตอนเปิดการ์ด
+  const cardAudioRef = useRef<HTMLAudioElement | null>(null);
+  const pausedGlobalAudiosRef = useRef<HTMLAudioElement[]>([]);
+  const [isCardSongPlaying, setIsCardSongPlaying] = useState(false);
+  const [cardSongBlocked, setCardSongBlocked] = useState(false);
+
   const deepLinkHandled = useRef(false);
   const modalBadgesRef = useRef<HTMLDivElement | null>(null);
 
+  // โหลดยอดไลก์ที่เคยกดจาก localStorage
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(LIKES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.likedIds) setLikedIds(parsed.likedIds);
+        if (parsed?.extraLikes) setExtraLikes(parsed.extraLikes);
+      }
+    } catch {
+      // ข้ามถ้าอ่าน storage ไม่ได้
+    }
+  }, []);
+
+  // ซิงค์สถานะ Discord จริงผ่าน Lanyard API อัตโนมัติ
+  useEffect(() => {
+    const validIds = Array.from(
+      new Set(
+        members
+          .filter(
+            (m: any) =>
+              m?.syncDiscord !== false &&
+              typeof m?.discordId === "string" &&
+              /^\d{17,20}$/.test(m.discordId.trim())
+          )
+          .map((m: any) => m.discordId.trim())
+      )
+    );
+
+    if (validIds.length === 0) return;
+    let cancelled = false;
+
+    const fetchLanyardAll = async () => {
+      const results = await Promise.allSettled(
+        validIds.map(async (id) => {
+          const res = await fetch(`https://api.lanyard.rest/v1/users/${id}`);
+          if (!res.ok) return null;
+          const json = await res.json();
+          if (!json?.success || !json?.data) return null;
+          const d = json.data;
+          const activities = Array.isArray(d.activities) ? d.activities : [];
+          const customAct = activities.find((a: any) => a.type === 4);
+          const gameAct = activities.find((a: any) => a.type === 0);
+          const customEmoji = customAct?.emoji?.name
+            ? `${customAct.emoji.name} `
+            : "";
+          const customText = customAct?.state
+            ? `${customEmoji}${customAct.state}`.trim()
+            : undefined;
+
+          const avatarHash = d.discord_user?.avatar;
+          const avatarUrl = avatarHash
+            ? `https://cdn.discordapp.com/avatars/${id}/${avatarHash}.${
+                String(avatarHash).startsWith("a_") ? "gif" : "png"
+              }?size=256`
+            : undefined;
+
+          const info: LiveDiscordInfo = {
+            discordStatus: d.discord_status || "offline",
+            customStatus: customText,
+            gameName: gameAct?.name || undefined,
+            spotify:
+              d.listening_to_spotify && d.spotify
+                ? {
+                    song: d.spotify.song,
+                    artist: d.spotify.artist,
+                    albumArt: d.spotify.album_art_url,
+                  }
+                : undefined,
+            avatarUrl,
+          };
+          return { id, info };
+        })
+      );
+
+      if (cancelled) return;
+      setLiveDiscordMap((prev) => {
+        const next = { ...prev };
+        for (const r of results) {
+          if (r.status === "fulfilled" && r.value) {
+            next[r.value.id] = r.value.info;
+          }
+        }
+        return next;
+      });
+    };
+
+    fetchLanyardAll();
+    const timer = setInterval(fetchLanyardAll, 30000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [members]);
+
+  // ผสานข้อมูลสมาชิกกับสถานะ Discord เรียลไทม์และยอดหัวใจ
+  const enrichedMembers = useMemo(() => {
+    return members.map((m: any) => {
+      const did = (m?.discordId || "").trim();
+      const live = did ? liveDiscordMap[did] : undefined;
+      const baseLikes = Number(m?.likes) || 0;
+      const totalLikes = baseLikes + (extraLikes[String(m.id)] || 0);
+
+      if (!live) {
+        return {
+          ...m,
+          _likes: totalLikes,
+          _live: null,
+        };
+      }
+
+      const liveText =
+        live.customStatus ||
+        (live.spotify ? `กำลังฟัง ${live.spotify.song}` : "") ||
+        (live.gameName ? `กำลังเล่น ${live.gameName}` : "") ||
+        m.statusText;
+
+      return {
+        ...m,
+        avatarUrl:
+          m.useDiscordAvatar || !m.avatarUrl?.trim()
+            ? live.avatarUrl || m.avatarUrl
+            : m.avatarUrl,
+        status: live.discordStatus,
+        statusText: liveText,
+        _likes: totalLikes,
+        _live: live,
+      };
+    });
+  }, [members, liveDiscordMap, extraLikes]);
+
+  // คำนวณอันดับ Top 3 ยอดหัวใจสูงสุด
+  const topRankMap = useMemo(() => {
+    const sorted = [...enrichedMembers]
+      .filter((m: any) => m._likes > 0)
+      .sort((a: any, b: any) => b._likes - a._likes);
+    const map: Record<string, number> = {};
+    sorted.slice(0, 3).forEach((m: any, idx: number) => {
+      map[String(m.id)] = idx + 1;
+    });
+    return map;
+  }, [enrichedMembers]);
+
+  // เปิดการ์ดอัตโนมัติถ้าเข้าผ่านลิงก์ ?member=...
   useEffect(() => {
     if (deepLinkHandled.current || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -1484,46 +1849,190 @@ export default function MemberDirectory({
     if (found) {
       deepLinkHandled.current = true;
       const cat = categories.find((c: any) => c.id === found.categoryId);
-      setSelected({
-        member: found,
-        categoryName: cat?.name || "",
-      });
+      setSelectedMemberId(String(found.id));
+      setSelectedCategoryName(cat?.name || "");
     }
   }, [members, categories]);
+
+  const activeMember = useMemo(() => {
+    if (!selectedMemberId) return null;
+    return (
+      enrichedMembers.find((m: any) => String(m.id) === selectedMemberId) ||
+      null
+    );
+  }, [enrichedMembers, selectedMemberId]);
+
+  // จัดการเพลงประจำตัวตอนเปิด/ปิดการ์ด
+  useEffect(() => {
+    const songUrl = (
+      activeMember?.cardSongUrl ||
+      activeMember?.songUrl ||
+      activeMember?.musicUrl ||
+      ""
+    ).trim();
+
+    if (!activeMember || !songUrl) {
+      if (cardAudioRef.current) {
+        cardAudioRef.current.pause();
+        cardAudioRef.current.src = "";
+        cardAudioRef.current = null;
+      }
+      setIsCardSongPlaying(false);
+      setCardSongBlocked(false);
+
+      if (pausedGlobalAudiosRef.current.length > 0) {
+        pausedGlobalAudiosRef.current.forEach((el) => {
+          el.play().catch(() => {});
+        });
+        pausedGlobalAudiosRef.current = [];
+      }
+      return;
+    }
+
+    // หยุดเพลงพื้นหลังชั่วคราวถ้ามีเล่นอยู่
+    if (typeof document !== "undefined") {
+      const playingAudios = Array.from(
+        document.querySelectorAll("audio")
+      ).filter((el) => !el.paused && el !== cardAudioRef.current);
+      if (playingAudios.length > 0) {
+        playingAudios.forEach((el) => el.pause());
+        pausedGlobalAudiosRef.current = playingAudios;
+      }
+    }
+
+    const audio = new Audio(songUrl);
+    audio.loop = true;
+    audio.volume = 0.55;
+    cardAudioRef.current = audio;
+
+    audio
+      .play()
+      .then(() => {
+        setIsCardSongPlaying(true);
+        setCardSongBlocked(false);
+      })
+      .catch(() => {
+        setIsCardSongPlaying(false);
+        setCardSongBlocked(true);
+      });
+
+    return () => {
+      audio.pause();
+      audio.src = "";
+      if (cardAudioRef.current === audio) {
+        cardAudioRef.current = null;
+      }
+      setIsCardSongPlaying(false);
+      if (pausedGlobalAudiosRef.current.length > 0) {
+        pausedGlobalAudiosRef.current.forEach((el) => {
+          el.play().catch(() => {});
+        });
+        pausedGlobalAudiosRef.current = [];
+      }
+    };
+  }, [
+    activeMember?.id,
+    activeMember?.cardSongUrl,
+    activeMember?.songUrl,
+    activeMember?.musicUrl,
+  ]);
+
+  function toggleCardSong() {
+    const audio = cardAudioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      audio
+        .play()
+        .then(() => {
+          setIsCardSongPlaying(true);
+          setCardSongBlocked(false);
+        })
+        .catch(() => {});
+    } else {
+      audio.pause();
+      setIsCardSongPlaying(false);
+    }
+  }
+
+  function handleToggleLike(memberId: string, e?: React.MouseEvent) {
+    if (e) e.stopPropagation();
+    const id = String(memberId);
+    const alreadyLiked = Boolean(likedIds[id]);
+    const nextLiked = { ...likedIds, [id]: !alreadyLiked };
+    const currentExtra = extraLikes[id] || 0;
+    const nextExtra = {
+      ...extraLikes,
+      [id]: alreadyLiked ? Math.max(0, currentExtra - 1) : currentExtra + 1,
+    };
+
+    setLikedIds(nextLiked);
+    setExtraLikes(nextExtra);
+
+    if (!alreadyLiked) {
+      setJustLikedId(id);
+      setTimeout(() => {
+        setJustLikedId((curr) => (curr === id ? null : curr));
+      }, 450);
+    }
+
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(
+          LIKES_STORAGE_KEY,
+          JSON.stringify({ likedIds: nextLiked, extraLikes: nextExtra })
+        );
+      } catch {
+        // ข้ามถ้าเต็ม
+      }
+    }
+  }
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const filteredSections = useMemo(() => {
     return categories
       .filter(
-        (cat: any) =>
-          selectedCategory === "all" || cat.id === selectedCategory
+        (cat: any) => selectedCategory === "all" || cat.id === selectedCategory
       )
       .map((cat: any) => {
-        const catMembers = members.filter((m: any) => {
-          if (m.categoryId !== cat.id) return false;
-          if (!normalizedQuery) return true;
-          const haystack = [
-            m.name,
-            m.title,
-            m.bio,
-            m.discordId,
-            m.statusText,
-            m.cardTag,
-            cat.name,
-          ]
-            .filter(Boolean)
-            .join(" ")
-            .toLowerCase();
-          return haystack.includes(normalizedQuery);
-        });
+        const catMembers = enrichedMembers
+          .filter((m: any) => {
+            if (m.categoryId !== cat.id) return false;
+            if (!normalizedQuery) return true;
+            const haystack = [
+              m.name,
+              m.title,
+              m.bio,
+              m.discordId,
+              m.statusText,
+              m.cardTag,
+              m.gameUid,
+              cat.name,
+            ]
+              .filter(Boolean)
+              .join(" ")
+              .toLowerCase();
+            return haystack.includes(normalizedQuery);
+          })
+          .sort((a: any, b: any) => {
+            if (sortBy === "likes") {
+              return (b._likes || 0) - (a._likes || 0);
+            }
+            return 0;
+          });
         return { cat, members: catMembers };
       })
       .filter((sec: any) => {
         if (normalizedQuery) return sec.members.length > 0;
         return true;
       });
-  }, [categories, members, selectedCategory, normalizedQuery]);
+  }, [
+    categories,
+    enrichedMembers,
+    selectedCategory,
+    normalizedQuery,
+    sortBy,
+  ]);
 
   const totalMatched = useMemo(
     () =>
@@ -1534,20 +2043,49 @@ export default function MemberDirectory({
     [filteredSections]
   );
 
+  // สร้างรายการข้อความวิ่งประกาศ
+  const tickerItems = useMemo(() => {
+    if (Array.isArray(announcements) && announcements.length > 0) {
+      return announcements.filter((t) => Boolean(t?.trim()));
+    }
+    if (announcementText?.trim()) {
+      return announcementText
+        .split(/\||\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    const items: string[] = [
+      `ยินดีต้อนรับสู่ทำเนียบสมาชิกอย่างเป็นทางการ · สมาชิกทั้งหมด ${members.length} คน`,
+      "แตะที่การ์ดสมาชิกเพื่อเปิดดูโปรไฟล์เต็ม พลิกดูด้านหลังการ์ด และกดบันทึกรูปได้เลย",
+    ];
+    const topMember = [...enrichedMembers].sort(
+      (a: any, b: any) => (b._likes || 0) - (a._likes || 0)
+    )[0];
+    if (topMember && topMember._likes > 0) {
+      items.unshift(
+        `🔥 อันดับ 1 ยอดหัวใจสูงสุดตอนนี้: ${topMember.name} (${topMember._likes} ♥)`
+      );
+    }
+    return items;
+  }, [announcements, announcementText, members.length, enrichedMembers]);
+
   function openMember(member: any, categoryName: string) {
     setClosing(false);
+    setIsFlipped(false);
     setCopiedId(false);
     setCopiedLink(false);
     setSavedImg(false);
-    setSelected({ member, categoryName });
+    setSelectedMemberId(String(member.id));
+    setSelectedCategoryName(categoryName);
   }
 
   function closeMember() {
-    if (!selected || closing) return;
+    if (!selectedMemberId || closing) return;
     setClosing(true);
     setTimeout(() => {
-      setSelected(null);
+      setSelectedMemberId(null);
       setClosing(false);
+      setIsFlipped(false);
     }, 220);
   }
 
@@ -1575,20 +2113,16 @@ export default function MemberDirectory({
       const capturedBadges = await captureModalBadgeImages(
         modalBadgesRef.current
       );
-      await downloadMemberCardImage(
-        activeMember,
-        selected?.categoryName || "",
-        {
-          primaryColor,
-          roleColor,
-          avatarBorderColor,
-          showDiscordId,
-          useBrandColors,
-          gradient,
-          gradColors,
-          capturedBadges,
-        }
-      );
+      await downloadMemberCardImage(activeMember, selectedCategoryName, {
+        primaryColor,
+        roleColor,
+        avatarBorderColor,
+        showDiscordId,
+        useBrandColors,
+        gradient,
+        gradColors,
+        capturedBadges,
+      });
       setSavedImg(true);
       setTimeout(() => setSavedImg(false), 2400);
     } finally {
@@ -1597,15 +2131,14 @@ export default function MemberDirectory({
   }
 
   useEffect(() => {
-    if (!selected) return;
+    if (!selectedMemberId) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeMember();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected, closing]);
+  }, [selectedMemberId, closing]);
 
-  const activeMember = selected?.member;
   const modalHasBanner = Boolean(
     activeMember?.bannerUrl?.trim() || activeMember?.bannerColor?.trim()
   );
@@ -1632,6 +2165,18 @@ export default function MemberDirectory({
   const modalTag = (activeMember?.cardTag || "").trim();
   const modalTagBg =
     (activeMember?.cardTagColor || "").trim() || primaryColor || "#ef4444";
+  const modalSongUrl = (
+    activeMember?.cardSongUrl ||
+    activeMember?.songUrl ||
+    activeMember?.musicUrl ||
+    ""
+  ).trim();
+  const modalShareUrl =
+    typeof window !== "undefined" && activeMember
+      ? `${window.location.origin}${window.location.pathname}?member=${encodeURIComponent(
+          String(activeMember.id)
+        )}`
+      : "";
 
   const hasCommunityLinks = Boolean(
     discordInviteUrl?.trim() || groupUrl?.trim()
@@ -1639,7 +2184,63 @@ export default function MemberDirectory({
 
   return (
     <>
+      <AmbientParticlesCanvas mode={effectMode} primaryColor={primaryColor} />
+
       <style>{`
+        @keyframes rlTickerScroll {
+          0% { transform: translateX(0%); }
+          100% { transform: translateX(-50%); }
+        }
+        .rl-ticker-bar {
+          max-width: 1120px;
+          margin: 0 auto 18px;
+          padding: 0 16px;
+          position: relative;
+          z-index: 3;
+        }
+        .rl-ticker-inner {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 14px;
+          border-radius: 999px;
+          border: 1px solid;
+          backdrop-filter: blur(8px);
+          overflow: hidden;
+        }
+        .rl-ticker-badge {
+          flex-shrink: 0;
+          padding: 3px 10px;
+          border-radius: 999px;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: #ffffff;
+        }
+        .rl-ticker-viewport {
+          flex: 1;
+          overflow: hidden;
+          mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+          -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+        }
+        .rl-ticker-track {
+          display: inline-flex;
+          white-space: nowrap;
+          animation: rlTickerScroll 26s linear infinite;
+        }
+        .rl-ticker-inner:hover .rl-ticker-track {
+          animation-play-state: paused;
+        }
+        .rl-ticker-item {
+          font-size: 12px;
+          font-weight: 600;
+          color: #e2e8f0;
+          padding-right: 42px;
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+        }
         .rl-community-bar {
           display: flex;
           justify-content: center;
@@ -1647,8 +2248,10 @@ export default function MemberDirectory({
           gap: 10px;
           flex-wrap: wrap;
           max-width: 720px;
-          margin: -8px auto 22px;
+          margin: -4px auto 20px;
           padding: 0 16px;
+          position: relative;
+          z-index: 3;
         }
         .rl-join-btn {
           display: inline-flex;
@@ -1675,14 +2278,22 @@ export default function MemberDirectory({
           display: flex;
           flex-direction: column;
           gap: 12px;
+          position: relative;
+          z-index: 3;
+        }
+        .rl-search-row {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          flex-wrap: wrap;
         }
         .rl-search-box {
           position: relative;
           display: flex;
           align-items: center;
           width: 100%;
-          max-width: 480px;
-          margin: 0 auto;
+          max-width: 440px;
         }
         .rl-search-input {
           width: 100%;
@@ -1700,6 +2311,22 @@ export default function MemberDirectory({
         .rl-search-input:focus {
           border-color: ${primaryColor} !important;
           box-shadow: 0 0 0 3px ${primaryColor}26;
+        }
+        .rl-sort-btn {
+          padding: 11px 16px;
+          border-radius: 999px;
+          border: 1px solid;
+          font-size: 12px;
+          font-weight: 700;
+          color: #ffffff;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          transition: transform 0.16s ease, box-shadow 0.16s ease;
+        }
+        .rl-sort-btn:hover {
+          transform: translateY(-1px);
         }
         .rl-cat-pills {
           display: flex;
@@ -1768,13 +2395,83 @@ export default function MemberDirectory({
           box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
           pointer-events: none;
         }
+        @keyframes rlHeartPop {
+          0% { transform: scale(1); }
+          45% { transform: scale(1.36); }
+          100% { transform: scale(1); }
+        }
+        .rl-like-pill {
+          position: absolute;
+          top: 10px;
+          right: 10px;
+          z-index: 7;
+          padding: 4px 9px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(10, 12, 18, 0.72);
+          backdrop-filter: blur(6px);
+          color: #f8fafc;
+          font-size: 11px;
+          font-weight: 700;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          cursor: pointer;
+          transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+        }
+        .rl-like-pill:hover {
+          transform: scale(1.07);
+          background: rgba(244, 63, 94, 0.28);
+          border-color: rgba(244, 63, 94, 0.65);
+        }
+        .rl-like-pill.is-liked {
+          background: rgba(244, 63, 94, 0.26);
+          border-color: #fb7185;
+          color: #ffe4e6;
+        }
+        .rl-like-pill.is-pop {
+          animation: rlHeartPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .rl-live-activity-pill {
+          margin: 6px auto 0;
+          padding: 3px 10px;
+          border-radius: 999px;
+          font-size: 10px;
+          font-weight: 600;
+          max-width: 92%;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+        }
+        @keyframes rlEqBounce {
+          0%, 100% { transform: scaleY(0.35); }
+          50% { transform: scaleY(1); }
+        }
+        .rl-eq-bars {
+          display: inline-flex;
+          align-items: flex-end;
+          gap: 2px;
+          height: 12px;
+        }
+        .rl-eq-bars span {
+          width: 2.5px;
+          height: 12px;
+          border-radius: 2px;
+          background: #38bdf8;
+          animation: rlEqBounce 0.75s ease-in-out infinite;
+        }
+        .rl-eq-bars span:nth-child(2) {
+          animation-delay: 0.2s;
+        }
+        .rl-eq-bars span:nth-child(3) {
+          animation-delay: 0.4s;
+        }
         @keyframes rlBorderRotate {
-          0% {
-            transform: rotate(0deg);
-          }
-          100% {
-            transform: rotate(360deg);
-          }
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
         }
         @keyframes rlNeonPulse {
           0%, 100% {
@@ -1829,7 +2526,7 @@ export default function MemberDirectory({
           background: var(--member-solid-bg, #0e1016);
           pointer-events: none;
         }
-        .member.member-animated-border > *:not(.rl-corner-tag):not(.rl-holo-shine) {
+        .member.member-animated-border > *:not(.rl-corner-tag):not(.rl-holo-shine):not(.rl-like-pill) {
           position: relative;
           z-index: 2;
         }
@@ -1876,33 +2573,67 @@ export default function MemberDirectory({
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          padding: 20px 16px;
-          perspective: 1100px;
+          padding: 18px 14px;
+          perspective: 1200px;
           animation: rlBackdropFadeIn 0.24s ease forwards;
         }
         .rl-fly-overlay.is-closing {
           animation: rlBackdropFadeOut 0.22s ease forwards;
         }
+        .rl-fly-card-shell {
+          width: 100%;
+          max-width: 382px;
+          position: relative;
+          perspective: 1200px;
+          will-change: transform, opacity;
+          animation: rlCardFlyIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .rl-fly-card-shell.is-closing {
+          animation: rlCardFlyOut 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+        }
+        .rl-fly-flip-inner {
+          position: relative;
+          width: 100%;
+          transform-style: preserve-3d;
+          -webkit-transform-style: preserve-3d;
+          transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .rl-fly-flip-inner.is-flipped {
+          transform: rotateY(180deg);
+        }
         .rl-fly-card {
           width: 100%;
-          max-width: 375px;
           border-radius: 24px;
           border: 1.5px solid;
           box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78), 0 0 36px rgba(255, 255, 255, 0.06);
           position: relative;
           overflow: hidden;
           text-align: center;
-          padding: 0 22px 24px;
-          transform-origin: center center;
-          will-change: transform, opacity;
-          animation: rlCardFlyIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          padding: 0 20px 22px;
+          backface-visibility: hidden;
+          -webkit-backface-visibility: hidden;
         }
-        .rl-fly-card.is-closing {
-          animation: rlCardFlyOut 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+        .rl-fly-card-back {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          border-radius: 24px;
+          border: 1.5px solid;
+          box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78), 0 0 36px rgba(255, 255, 255, 0.06);
+          overflow-y: auto;
+          text-align: center;
+          padding: 24px 20px 22px;
+          transform: rotateY(180deg);
+          backface-visibility: hidden;
+          -webkit-backface-visibility: hidden;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
         }
-        .rl-fly-card.rl-fly-has-glow {
-          animation: rlCardFlyIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards,
-            rlNeonPulse 2.8s ease-in-out infinite;
+        .rl-fly-card.rl-fly-has-glow,
+        .rl-fly-card-back.rl-fly-has-glow {
+          animation: rlNeonPulse 2.8s ease-in-out infinite;
           border-color: var(--card-effect-color) !important;
         }
         .rl-fly-card.rl-fly-animated-border {
@@ -1949,8 +2680,8 @@ export default function MemberDirectory({
           top: 12px;
           right: 12px;
           z-index: 25 !important;
-          width: 36px;
-          height: 36px;
+          width: 34px;
+          height: 34px;
           border-radius: 50%;
           border: 1px solid rgba(255, 255, 255, 0.22);
           background: rgba(10, 12, 18, 0.78);
@@ -1969,24 +2700,24 @@ export default function MemberDirectory({
         .rl-modal-actions {
           display: flex;
           justify-content: center;
-          gap: 8px;
+          gap: 7px;
           flex-wrap: wrap;
-          margin-top: 16px;
-          padding-top: 14px;
+          margin-top: 14px;
+          padding-top: 12px;
           border-top: 1px solid rgba(255, 255, 255, 0.1);
         }
         .rl-action-chip {
-          padding: 8px 14px;
+          padding: 7px 12px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.2);
           background: rgba(255, 255, 255, 0.08);
           color: #ffffff;
-          font-size: 12px;
+          font-size: 11.5px;
           font-weight: 700;
           cursor: pointer;
           display: inline-flex;
           align-items: center;
-          gap: 6px;
+          gap: 5px;
           transition: transform 0.15s ease, background 0.15s ease;
         }
         .rl-action-chip:hover {
@@ -1994,13 +2725,13 @@ export default function MemberDirectory({
           transform: translateY(-1px);
         }
         .rl-fly-close-btn {
-          margin-top: 14px;
-          padding: 10px 24px;
+          margin-top: 12px;
+          padding: 9px 22px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.22);
           background: rgba(18, 20, 29, 0.9);
           color: #ffffff;
-          font-size: 13px;
+          font-size: 12.5px;
           font-weight: 600;
           letter-spacing: 0.03em;
           cursor: pointer;
@@ -2014,7 +2745,66 @@ export default function MemberDirectory({
           background: rgba(255, 255, 255, 0.14);
           transform: translateY(-1px);
         }
+        .rl-effect-switcher {
+          position: fixed;
+          right: 14px;
+          bottom: 14px;
+          z-index: 40;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 5px;
+          border-radius: 999px;
+          background: rgba(12, 14, 22, 0.84);
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          backdrop-filter: blur(10px);
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+        }
+        .rl-effect-opt {
+          padding: 5px 9px;
+          border-radius: 999px;
+          border: none;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.72);
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background 0.15s ease, color 0.15s ease;
+        }
+        .rl-effect-opt.is-active {
+          color: #ffffff;
+        }
       `}</style>
+
+      {/* แถบตัววิ่งประกาศหน้าเว็บ */}
+      {tickerItems.length > 0 ? (
+        <div className="rl-ticker-bar">
+          <div
+            className="rl-ticker-inner"
+            style={{
+              background: cardBg,
+              borderColor: cardBorderColor,
+            }}
+          >
+            <span
+              className="rl-ticker-badge"
+              style={{ background: gradient }}
+            >
+              ประกาศ
+            </span>
+            <div className="rl-ticker-viewport">
+              <div className="rl-ticker-track">
+                {[...tickerItems, ...tickerItems].map((msg, idx) => (
+                  <span className="rl-ticker-item" key={idx}>
+                    <span>✦</span>
+                    <span>{msg}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {hasCommunityLinks ? (
         <div className="rl-community-bar">
@@ -2061,60 +2851,81 @@ export default function MemberDirectory({
       ) : null}
 
       <div className="rl-filter-wrap">
-        <div className="rl-search-box">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={mutedColor}
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{
-              position: "absolute",
-              left: 15,
-              pointerEvents: "none",
-            }}
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            type="text"
-            className="rl-search-input"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ค้นหาชื่อสมาชิก, ตำแหน่ง, Bio หรือ Discord ID..."
-            style={{
-              background: cardBg,
-              borderColor: cardBorderColor,
-            }}
-          />
-          {searchQuery ? (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              aria-label="ล้างคำค้นหา"
+        <div className="rl-search-row">
+          <div className="rl-search-box">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={mutedColor}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
               style={{
                 position: "absolute",
-                right: 10,
-                width: 24,
-                height: 24,
-                borderRadius: "50%",
-                border: "none",
-                background: "rgba(255,255,255,0.12)",
-                color: "#fff",
-                fontSize: 12,
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
+                left: 15,
+                pointerEvents: "none",
               }}
             >
-              ✕
-            </button>
-          ) : null}
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              type="text"
+              className="rl-search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ค้นหาชื่อสมาชิก, ตำแหน่ง, Bio หรือ Discord ID..."
+              style={{
+                background: cardBg,
+                borderColor: cardBorderColor,
+              }}
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="ล้างคำค้นหา"
+                style={{
+                  position: "absolute",
+                  right: 10,
+                  width: 24,
+                  height: 24,
+                  borderRadius: "50%",
+                  border: "none",
+                  background: "rgba(255,255,255,0.12)",
+                  color: "#fff",
+                  fontSize: 12,
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                ✕
+              </button>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            className="rl-sort-btn"
+            onClick={() =>
+              setSortBy((prev) => (prev === "default" ? "likes" : "default"))
+            }
+            style={{
+              background: sortBy === "likes" ? gradient : cardBg,
+              borderColor:
+                sortBy === "likes"
+                  ? "rgba(255,255,255,0.35)"
+                  : cardBorderColor,
+              boxShadow:
+                sortBy === "likes" ? `0 6px 18px ${primaryColor}33` : "none",
+            }}
+          >
+            <span>{sortBy === "likes" ? "🔥 เรียงตามยอดหัวใจ" : "⇅ เรียงตามปกติ"}</span>
+          </button>
         </div>
 
         {categories.length > 1 ? (
@@ -2199,6 +3010,8 @@ export default function MemberDirectory({
             background: cardBg,
             border: `1px solid ${cardBorderColor}`,
             textAlign: "center",
+            position: "relative",
+            zIndex: 3,
           }}
         >
           <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
@@ -2229,7 +3042,7 @@ export default function MemberDirectory({
         </div>
       ) : null}
 
-      <div className="sections">
+      <div className="sections" style={{ position: "relative", zIndex: 2 }}>
         {filteredSections.map(({ cat, members: catMembers }: any) => (
           <section className="category" key={cat.id}>
             <div className="category-head">
@@ -2270,6 +3083,9 @@ export default function MemberDirectory({
                 const cornerTag = (m.cardTag || "").trim();
                 const cornerTagBg =
                   (m.cardTagColor || "").trim() || primaryColor || "#ef4444";
+                const rank = topRankMap[String(m.id)];
+                const isLiked = Boolean(likedIds[String(m.id)]);
+                const isPop = justLikedId === String(m.id);
 
                 return (
                   <article
@@ -2304,6 +3120,7 @@ export default function MemberDirectory({
                   >
                     {enable3dTilt ? <div className="rl-holo-shine" /> : null}
 
+                    {/* ป้ายมุมซ้ายบน (Tag หรืออันดับ Top 3) */}
                     {cornerTag ? (
                       <span
                         className="rl-corner-tag"
@@ -2312,9 +3129,40 @@ export default function MemberDirectory({
                           color: getContrastText(cornerTagBg),
                         }}
                       >
-                        {cornerTag}
+                        {rank === 1 ? `👑 #1 · ${cornerTag}` : cornerTag}
+                      </span>
+                    ) : rank ? (
+                      <span
+                        className="rl-corner-tag"
+                        style={{
+                          background:
+                            rank === 1
+                              ? "linear-gradient(135deg,#fbbf24,#f59e0b)"
+                              : rank === 2
+                              ? "linear-gradient(135deg,#e2e8f0,#94a3b8)"
+                              : "linear-gradient(135deg,#f97316,#b45309)",
+                          color: "#090a0f",
+                        }}
+                      >
+                        {rank === 1 ? "👑 #1 HOT" : `#${rank} HOT`}
                       </span>
                     ) : null}
+
+                    {/* ปุ่มกดหัวใจมุมขวาบน */}
+                    <button
+                      type="button"
+                      className={`rl-like-pill${isLiked ? " is-liked" : ""}${
+                        isPop ? " is-pop" : ""
+                      }`}
+                      onClick={(e) => handleToggleLike(String(m.id), e)}
+                      aria-label={`กดหัวใจให้ ${m.name}`}
+                      title="กดหัวใจให้สมาชิก"
+                    >
+                      <span style={{ color: isLiked ? "#fb7185" : "#f43f5e" }}>
+                        {isLiked ? "♥" : "♡"}
+                      </span>
+                      <span>{m._likes || 0}</span>
+                    </button>
 
                     {hasBanner ? (
                       <div
@@ -2359,7 +3207,7 @@ export default function MemberDirectory({
                         height: 92,
                         margin: hasBanner
                           ? "-46px auto 12px"
-                          : "22px auto 12px",
+                          : "26px auto 12px",
                         zIndex: 3,
                       }}
                     >
@@ -2427,6 +3275,38 @@ export default function MemberDirectory({
                     <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
                     <MemberBadges badges={m.badges} />
                     <div className="role">{m.title || cat.name}</div>
+
+                    {/* แถบกิจกรรมสดจาก Discord (Spotify / กำลังเล่นเกม) */}
+                    {m._live?.spotify ? (
+                      <div
+                        className="rl-live-activity-pill"
+                        style={{
+                          background: "rgba(30, 215, 96, 0.16)",
+                          border: "1px solid rgba(30, 215, 96, 0.35)",
+                          color: "#86efac",
+                        }}
+                      >
+                        <span>🎵</span>
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {m._live.spotify.song}
+                        </span>
+                      </div>
+                    ) : m._live?.gameName ? (
+                      <div
+                        className="rl-live-activity-pill"
+                        style={{
+                          background: "rgba(56, 189, 248, 0.15)",
+                          border: "1px solid rgba(56, 189, 248, 0.32)",
+                          color: "#bae6fd",
+                        }}
+                      >
+                        <span>🎮</span>
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {m._live.gameName}
+                        </span>
+                      </div>
+                    ) : null}
+
                     {showDiscordId && m.discordId ? (
                       <div
                         style={{
@@ -2479,6 +3359,33 @@ export default function MemberDirectory({
         ))}
       </div>
 
+      {/* ปุ่มเลือกเอฟเฟกต์ฉากหลังมุมขวาล่าง */}
+      <div className="rl-effect-switcher" aria-label="เลือกเอฟเฟกต์ฉากหลัง">
+        {(
+          [
+            { id: "embers", label: "🔥 ไฟ" },
+            { id: "snow", label: "❄️ หิมะ" },
+            { id: "sakura", label: "🌸 ซากุระ" },
+            { id: "none", label: "ปิด" },
+          ] as { id: AmbientEffectMode; label: string }[]
+        ).map((item) => {
+          const active = effectMode === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`rl-effect-opt${active ? " is-active" : ""}`}
+              onClick={() => setEffectMode(item.id)}
+              style={{
+                background: active ? gradient : "transparent",
+              }}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
       {activeMember && (
         <div
           className={`rl-fly-overlay ${closing ? "is-closing" : ""}`}
@@ -2488,374 +3395,793 @@ export default function MemberDirectory({
           aria-label={`ข้อมูลสมาชิก ${activeMember.name}`}
         >
           <div
-            className={`rl-fly-card ${closing ? "is-closing" : ""}${
-              modalHasGlow ? " rl-fly-has-glow" : ""
-            }${modalHasAnimatedBorder ? " rl-fly-animated-border" : ""}`}
-            onPointerMove={(e) => handleCardTiltMove(e, enable3dTilt, 6)}
-            onPointerLeave={handleCardTiltLeave}
+            className={`rl-fly-card-shell ${closing ? "is-closing" : ""}`}
             onClick={(e) => e.stopPropagation()}
-            style={{
-              background: modalCardBg,
-              borderColor: modalCardBorder,
-              ["--member-solid-bg" as any]: modalCardBg,
-              ["--card-effect-color" as any]: modalEffect.c1,
-              ["--card-effect-color-2" as any]: modalEffect.c2,
-              ["--card-glow-strong" as any]: `${modalEffect.c1}aa`,
-              ["--card-glow-soft" as any]: `${modalEffect.c1}66`,
-              ["--card-glow-faint" as any]: `${modalEffect.c1}2b`,
-            }}
           >
-            {enable3dTilt ? <div className="rl-holo-shine" /> : null}
-
-            {modalTag ? (
-              <span
-                className="rl-corner-tag"
-                style={{
-                  top: 14,
-                  left: 14,
-                  fontSize: 11,
-                  padding: "4px 11px",
-                  background: modalTagBg,
-                  color: getContrastText(modalTagBg),
-                }}
-              >
-                {modalTag}
-              </span>
-            ) : null}
-
-            <button
-              type="button"
-              className="rl-fly-close-x"
-              onClick={closeMember}
-              aria-label="ปิดหน้าต่าง"
-              title="ปิดหน้าต่าง"
+            <div
+              className={`rl-fly-flip-inner${isFlipped ? " is-flipped" : ""}`}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              >
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-
-            {modalHasBanner ? (
+              {/* ด้านหน้าการ์ด (Front) */}
               <div
+                className={`rl-fly-card${
+                  modalHasGlow ? " rl-fly-has-glow" : ""
+                }${modalHasAnimatedBorder ? " rl-fly-animated-border" : ""}`}
+                onPointerMove={(e) =>
+                  handleCardTiltMove(e, enable3dTilt && !isFlipped, 6)
+                }
+                onPointerLeave={handleCardTiltLeave}
                 style={{
-                  width: modalHasAnimatedBorder
-                    ? "calc(100% + 39px)"
-                    : "calc(100% + 44px)",
-                  marginLeft: modalHasAnimatedBorder ? -19.5 : -22,
-                  marginRight: modalHasAnimatedBorder ? -19.5 : -22,
-                  marginTop: modalHasAnimatedBorder ? 2.5 : 0,
-                  borderRadius: modalHasAnimatedBorder
-                    ? "21.5px 21.5px 0 0"
-                    : undefined,
-                  height: 124,
-                  background:
-                    activeMember.bannerColor?.trim() ||
-                    "linear-gradient(120deg, #1e293b, #0f172a)",
-                  position: "relative",
-                  overflow: "hidden",
+                  background: modalCardBg,
+                  borderColor: modalCardBorder,
+                  pointerEvents: isFlipped ? "none" : "auto",
+                  ["--member-solid-bg" as any]: modalCardBg,
+                  ["--card-effect-color" as any]: modalEffect.c1,
+                  ["--card-effect-color-2" as any]: modalEffect.c2,
+                  ["--card-glow-strong" as any]: `${modalEffect.c1}aa`,
+                  ["--card-glow-soft" as any]: `${modalEffect.c1}66`,
+                  ["--card-glow-faint" as any]: `${modalEffect.c1}2b`,
                 }}
               >
-                {activeMember.bannerUrl?.trim() ? (
+                {enable3dTilt ? <div className="rl-holo-shine" /> : null}
+
+                {modalTag ? (
+                  <span
+                    className="rl-corner-tag"
+                    style={{
+                      top: 14,
+                      left: 14,
+                      fontSize: 11,
+                      padding: "4px 11px",
+                      background: modalTagBg,
+                      color: getContrastText(modalTagBg),
+                    }}
+                  >
+                    {modalTag}
+                  </span>
+                ) : null}
+
+                <button
+                  type="button"
+                  className="rl-fly-close-x"
+                  onClick={closeMember}
+                  aria-label="ปิดหน้าต่าง"
+                  title="ปิดหน้าต่าง"
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                  >
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+
+                {modalHasBanner ? (
+                  <div
+                    style={{
+                      width: modalHasAnimatedBorder
+                        ? "calc(100% + 35px)"
+                        : "calc(100% + 40px)",
+                      marginLeft: modalHasAnimatedBorder ? -17.5 : -20,
+                      marginRight: modalHasAnimatedBorder ? -17.5 : -20,
+                      marginTop: modalHasAnimatedBorder ? 2.5 : 0,
+                      borderRadius: modalHasAnimatedBorder
+                        ? "21.5px 21.5px 0 0"
+                        : undefined,
+                      height: 118,
+                      background:
+                        activeMember.bannerColor?.trim() ||
+                        "linear-gradient(120deg, #1e293b, #0f172a)",
+                      position: "relative",
+                      overflow: "hidden",
+                    }}
+                  >
+                    {activeMember.bannerUrl?.trim() ? (
+                      <img
+                        src={activeMember.bannerUrl.trim()}
+                        alt=""
+                        aria-hidden="true"
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div
+                  style={{
+                    position: "relative",
+                    width: 110,
+                    height: 110,
+                    margin: modalHasBanner
+                      ? "-55px auto 12px"
+                      : "26px auto 12px",
+                    zIndex: 3,
+                  }}
+                >
                   <img
-                    src={activeMember.bannerUrl.trim()}
-                    alt=""
-                    aria-hidden="true"
+                    src={
+                      activeMember.avatarUrl ||
+                      "https://placehold.co/240x240/14161e/ffffff?text=R"
+                    }
+                    alt={activeMember.name}
                     style={{
                       width: "100%",
                       height: "100%",
+                      borderRadius: "50%",
                       objectFit: "cover",
                       display: "block",
+                      background: modalCutout,
+                      border: `2.5px solid ${avatarBorderColor}`,
                     }}
                   />
-                ) : null}
-              </div>
-            ) : null}
-
-            <div
-              style={{
-                position: "relative",
-                width: 116,
-                height: 116,
-                margin: modalHasBanner ? "-58px auto 14px" : "28px auto 14px",
-                zIndex: 3,
-              }}
-            >
-              <img
-                src={
-                  activeMember.avatarUrl ||
-                  "https://placehold.co/240x240/14161e/ffffff?text=R"
-                }
-                alt={activeMember.name}
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  borderRadius: "50%",
-                  objectFit: "cover",
-                  display: "block",
-                  background: modalCutout,
-                  border: `2.5px solid ${avatarBorderColor}`,
-                }}
-              />
-              {activeMember.avatarDecorationUrl ? (
-                <img
-                  src={activeMember.avatarDecorationUrl}
-                  alt=""
-                  aria-hidden="true"
-                  style={{
-                    position: "absolute",
-                    top: "50%",
-                    left: "50%",
-                    width: "126%",
-                    height: "126%",
-                    transform: "translate(-50%, -50%)",
-                    objectFit: "contain",
-                    pointerEvents: "none",
-                    zIndex: 2,
-                  }}
-                />
-              ) : activeMember.avatarDecorationPreset &&
-                activeMember.avatarDecorationPreset !== "none" ? (
-                <div
-                  aria-hidden="true"
-                  style={{
-                    position: "absolute",
-                    top: "50%",
-                    left: "50%",
-                    width: "126%",
-                    height: "126%",
-                    transform: "translate(-50%, -50%)",
-                    pointerEvents: "none",
-                    zIndex: 2,
-                  }}
-                >
-                  <DiscordDecoration
-                    preset={activeMember.avatarDecorationPreset}
-                  />
-                </div>
-              ) : null}
-              <MemberStatusBadge
-                status={activeMember.status}
-                statusText={activeMember.statusText}
-                statusIconUrl={activeMember.statusIconUrl}
-                statusColor={activeMember.statusColor}
-                cutoutColor={modalCutout}
-                size={modalStatusSize}
-              />
-            </div>
-
-            <h2
-              style={{
-                margin: "0 0 6px",
-                fontSize: 24,
-                fontWeight: 800,
-                lineHeight: 1.2,
-                ...nameStyle(activeMember, gradient),
-              }}
-            >
-              {activeMember.name}
-            </h2>
-
-            <div
-              ref={modalBadgesRef}
-              style={{ display: "flex", justifyContent: "center", marginBottom: 6 }}
-            >
-              <MemberBadges badges={activeMember.badges} size={22} />
-            </div>
-
-            <div
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                color: roleColor || primaryColor,
-                letterSpacing: "0.06em",
-                marginBottom: 10,
-              }}
-            >
-              {activeMember.title || selected?.categoryName}
-            </div>
-
-            {activeMember.status && activeMember.status !== "none" && modalStatusLabel ? (
-              <div
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 7,
-                  padding: "6px 14px",
-                  borderRadius: 999,
-                  background: "rgba(0, 0, 0, 0.38)",
-                  border: "1px solid rgba(255, 255, 255, 0.14)",
-                  fontSize: 12,
-                  color: "#f1f5f9",
-                  marginBottom: 12,
-                }}
-              >
-                <StatusIcon
-                  status={activeMember.status}
-                  statusIconUrl={activeMember.statusIconUrl}
-                  statusColor={activeMember.statusColor}
-                  cutoutColor="#0c0e14"
-                  size={16}
-                />
-                <span>{modalStatusLabel}</span>
-              </div>
-            ) : null}
-
-            {activeMember.bio?.trim() ? (
-              <div
-                style={{
-                  margin: "0 auto 14px",
-                  padding: "11px 14px",
-                  borderRadius: 14,
-                  background: "rgba(0, 0, 0, 0.34)",
-                  border: "1px solid rgba(255, 255, 255, 0.12)",
-                  fontSize: 13,
-                  lineHeight: 1.55,
-                  color: "#e2e8f0",
-                  whiteSpace: "pre-line",
-                  wordBreak: "break-word",
-                }}
-              >
-                {activeMember.bio.trim()}
-              </div>
-            ) : null}
-
-            {showDiscordId && activeMember.discordId ? (
-              <div style={{ marginBottom: 14 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(activeMember.discordId);
-                    setCopiedId(true);
-                    setTimeout(() => setCopiedId(false), 1800);
-                  }}
-                  style={{
-                    padding: "5px 12px",
-                    borderRadius: 8,
-                    border: "1px solid rgba(255,255,255,0.14)",
-                    background: "rgba(255,255,255,0.06)",
-                    color: mutedColor,
-                    fontSize: 11,
-                    fontFamily: "monospace",
-                    cursor: "pointer",
-                  }}
-                >
-                  ID: {activeMember.discordId} ·{" "}
-                  <b style={{ color: "#fff" }}>
-                    {copiedId ? "คัดลอกแล้ว ✓" : "คัดลอก"}
-                  </b>
-                </button>
-              </div>
-            ) : null}
-
-            {(activeMember.socials ?? []).filter(
-              (s: any) => s.enabled !== false && s.url?.trim()
-            ).length > 0 ? (
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "center",
-                  gap: 10,
-                  flexWrap: "wrap",
-                  marginTop: 6,
-                }}
-              >
-                {(activeMember.socials ?? [])
-                  .filter((s: any) => s.enabled !== false && s.url?.trim())
-                  .map((s: any, i: number) => (
-                    <a
-                      key={i}
-                      href={s.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={s.platform}
-                      aria-label={s.platform}
+                  {activeMember.avatarDecorationUrl ? (
+                    <img
+                      src={activeMember.avatarDecorationUrl}
+                      alt=""
+                      aria-hidden="true"
                       style={{
-                        background: useBrandColors
-                          ? socialBg(s.platform, s.url, gradient)
-                          : gradient,
-                        border: "1px solid rgba(255,255,255,0.22)",
-                        width: 42,
-                        height: 42,
-                        borderRadius: "50%",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        color: "#fff",
-                        boxShadow: "0 6px 16px rgba(0,0,0,0.35)",
+                        position: "absolute",
+                        top: "50%",
+                        left: "50%",
+                        width: "126%",
+                        height: "126%",
+                        transform: "translate(-50%, -50%)",
+                        objectFit: "contain",
+                        pointerEvents: "none",
+                        zIndex: 2,
+                      }}
+                    />
+                  ) : activeMember.avatarDecorationPreset &&
+                    activeMember.avatarDecorationPreset !== "none" ? (
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        position: "absolute",
+                        top: "50%",
+                        left: "50%",
+                        width: "126%",
+                        height: "126%",
+                        transform: "translate(-50%, -50%)",
+                        pointerEvents: "none",
+                        zIndex: 2,
                       }}
                     >
-                      <SocialIcon platform={s.platform} url={s.url} size={19} />
-                    </a>
-                  ))}
-              </div>
-            ) : null}
+                      <DiscordDecoration
+                        preset={activeMember.avatarDecorationPreset}
+                      />
+                    </div>
+                  ) : null}
+                  <MemberStatusBadge
+                    status={activeMember.status}
+                    statusText={activeMember.statusText}
+                    statusIconUrl={activeMember.statusIconUrl}
+                    statusColor={activeMember.statusColor}
+                    cutoutColor={modalCutout}
+                    size={modalStatusSize}
+                  />
+                </div>
 
-            <div className="rl-modal-actions">
-              <button
-                type="button"
-                className="rl-action-chip"
-                onClick={() => copyShareLink(activeMember.id)}
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                <h2
+                  style={{
+                    margin: "0 0 6px",
+                    fontSize: 23,
+                    fontWeight: 800,
+                    lineHeight: 1.2,
+                    ...nameStyle(activeMember, gradient),
+                  }}
                 >
-                  <circle cx="18" cy="5" r="3" />
-                  <circle cx="6" cy="12" r="3" />
-                  <circle cx="18" cy="19" r="3" />
-                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                </svg>
-                <span>{copiedLink ? "คัดลอกลิงก์แล้ว ✓" : "แชร์ลิงก์การ์ด"}</span>
-              </button>
+                  {activeMember.name}
+                </h2>
 
-              <button
-                type="button"
-                className="rl-action-chip"
-                disabled={savingImg}
-                onClick={handleSaveCardImage}
+                <div
+                  ref={modalBadgesRef}
+                  style={{
+                    display: "flex",
+                    justifyContent: "center",
+                    marginBottom: 6,
+                  }}
+                >
+                  <MemberBadges badges={activeMember.badges} size={22} />
+                </div>
+
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: roleColor || primaryColor,
+                    letterSpacing: "0.06em",
+                    marginBottom: 10,
+                  }}
+                >
+                  {activeMember.title || selectedCategoryName}
+                </div>
+
+                {activeMember.status &&
+                activeMember.status !== "none" &&
+                modalStatusLabel ? (
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 7,
+                      padding: "5px 13px",
+                      borderRadius: 999,
+                      background: "rgba(0, 0, 0, 0.38)",
+                      border: "1px solid rgba(255, 255, 255, 0.14)",
+                      fontSize: 12,
+                      color: "#f1f5f9",
+                      marginBottom: 10,
+                      maxWidth: "100%",
+                    }}
+                  >
+                    <StatusIcon
+                      status={activeMember.status}
+                      statusIconUrl={activeMember.statusIconUrl}
+                      statusColor={activeMember.statusColor}
+                      cutoutColor="#0c0e14"
+                      size={16}
+                    />
+                    <span
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {modalStatusLabel}
+                    </span>
+                  </div>
+                ) : null}
+
+                {/* วิดเจ็ต Spotify เรียลไทม์จาก Discord */}
+                {activeMember._live?.spotify ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: "8px 12px",
+                      borderRadius: 14,
+                      background: "rgba(30, 215, 96, 0.14)",
+                      border: "1px solid rgba(30, 215, 96, 0.35)",
+                      marginBottom: 10,
+                      textAlign: "left",
+                    }}
+                  >
+                    {activeMember._live.spotify.albumArt ? (
+                      <img
+                        src={activeMember._live.spotify.albumArt}
+                        alt=""
+                        style={{
+                          width: 38,
+                          height: 38,
+                          borderRadius: 8,
+                          objectFit: "cover",
+                          flexShrink: 0,
+                        }}
+                      />
+                    ) : null}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 800,
+                          color: "#4ade80",
+                          letterSpacing: "0.06em",
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        Listening to Spotify
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          color: "#ffffff",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {activeMember._live.spotify.song}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 11,
+                          color: "#bbf7d0",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {activeMember._live.spotify.artist}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* แถบเล่นเพลงประจำตัวการ์ด */}
+                {modalSongUrl ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                      padding: "8px 12px",
+                      borderRadius: 14,
+                      background: "rgba(56, 189, 248, 0.12)",
+                      border: "1px solid rgba(56, 189, 248, 0.32)",
+                      marginBottom: 10,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        minWidth: 0,
+                      }}
+                    >
+                      {isCardSongPlaying ? (
+                        <div className="rl-eq-bars" aria-hidden="true">
+                          <span />
+                          <span />
+                          <span />
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: 14 }}>🎧</span>
+                      )}
+                      <span
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: "#e0f2fe",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {activeMember.cardSongTitle?.trim() ||
+                          "เพลงประจำตัวการ์ด"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={toggleCardSong}
+                      style={{
+                        padding: "4px 11px",
+                        borderRadius: 999,
+                        border: "1px solid rgba(255,255,255,0.25)",
+                        background: gradient,
+                        color: "#fff",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {isCardSongPlaying
+                        ? "⏸ หยุด"
+                        : cardSongBlocked
+                        ? "▶ กดเล่นเพลง"
+                        : "▶ เล่นเพลง"}
+                    </button>
+                  </div>
+                ) : null}
+
+                {activeMember.bio?.trim() ? (
+                  <div
+                    style={{
+                      margin: "0 auto 12px",
+                      padding: "10px 13px",
+                      borderRadius: 14,
+                      background: "rgba(0, 0, 0, 0.34)",
+                      border: "1px solid rgba(255, 255, 255, 0.12)",
+                      fontSize: 13,
+                      lineHeight: 1.5,
+                      color: "#e2e8f0",
+                      whiteSpace: "pre-line",
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {activeMember.bio.trim()}
+                  </div>
+                ) : null}
+
+                {showDiscordId && activeMember.discordId ? (
+                  <div style={{ marginBottom: 12 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(activeMember.discordId);
+                        setCopiedId(true);
+                        setTimeout(() => setCopiedId(false), 1800);
+                      }}
+                      style={{
+                        padding: "5px 12px",
+                        borderRadius: 8,
+                        border: "1px solid rgba(255,255,255,0.14)",
+                        background: "rgba(255,255,255,0.06)",
+                        color: mutedColor,
+                        fontSize: 11,
+                        fontFamily: "monospace",
+                        cursor: "pointer",
+                      }}
+                    >
+                      ID: {activeMember.discordId} ·{" "}
+                      <b style={{ color: "#fff" }}>
+                        {copiedId ? "คัดลอกแล้ว ✓" : "คัดลอก"}
+                      </b>
+                    </button>
+                  </div>
+                ) : null}
+
+                {(activeMember.socials ?? []).filter(
+                  (s: any) => s.enabled !== false && s.url?.trim()
+                ).length > 0 ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "center",
+                      gap: 10,
+                      flexWrap: "wrap",
+                      marginTop: 4,
+                    }}
+                  >
+                    {(activeMember.socials ?? [])
+                      .filter((s: any) => s.enabled !== false && s.url?.trim())
+                      .map((s: any, i: number) => (
+                        <a
+                          key={i}
+                          href={s.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={s.platform}
+                          aria-label={s.platform}
+                          style={{
+                            background: useBrandColors
+                              ? socialBg(s.platform, s.url, gradient)
+                              : gradient,
+                            border: "1px solid rgba(255,255,255,0.22)",
+                            width: 40,
+                            height: 40,
+                            borderRadius: "50%",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            color: "#fff",
+                            boxShadow: "0 6px 16px rgba(0,0,0,0.35)",
+                          }}
+                        >
+                          <SocialIcon
+                            platform={s.platform}
+                            url={s.url}
+                            size={18}
+                          />
+                        </a>
+                      ))}
+                  </div>
+                ) : null}
+
+                <div className="rl-modal-actions">
+                  <button
+                    type="button"
+                    className="rl-action-chip"
+                    onClick={() =>
+                      handleToggleLike(String(activeMember.id))
+                    }
+                    style={{
+                      borderColor: likedIds[String(activeMember.id)]
+                        ? "#fb7185"
+                        : "rgba(255,255,255,0.2)",
+                      background: likedIds[String(activeMember.id)]
+                        ? "rgba(244, 63, 94, 0.25)"
+                        : "rgba(255, 255, 255, 0.08)",
+                    }}
+                  >
+                    <span style={{ color: "#fb7185" }}>
+                      {likedIds[String(activeMember.id)] ? "♥" : "♡"}
+                    </span>
+                    <span>{activeMember._likes || 0}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="rl-action-chip"
+                    onClick={() => setIsFlipped(true)}
+                  >
+                    <span>↻ พลิกด้านหลัง</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="rl-action-chip"
+                    onClick={() => copyShareLink(activeMember.id)}
+                  >
+                    <span>{copiedLink ? "คัดลอกลิงก์ ✓" : "แชร์ลิงก์"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="rl-action-chip"
+                    disabled={savingImg}
+                    onClick={handleSaveCardImage}
+                    style={{
+                      background: gradient,
+                      borderColor: "rgba(255,255,255,0.28)",
+                    }}
+                  >
+                    <span>
+                      {savingImg
+                        ? "กำลังสร้าง..."
+                        : savedImg
+                        ? "บันทึกแล้ว ✓"
+                        : "บันทึกรูป"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* ด้านหลังการ์ด (Back - Collector Pass & QR Code) */}
+              <div
+                className={`rl-fly-card-back${
+                  modalHasGlow ? " rl-fly-has-glow" : ""
+                }`}
                 style={{
-                  background: gradient,
-                  borderColor: "rgba(255,255,255,0.28)",
+                  background: modalCardBg,
+                  borderColor: modalCardBorder,
+                  pointerEvents: isFlipped ? "auto" : "none",
+                  ["--card-effect-color" as any]: modalEffect.c1,
+                  ["--card-glow-strong" as any]: `${modalEffect.c1}aa`,
+                  ["--card-glow-soft" as any]: `${modalEffect.c1}66`,
+                  ["--card-glow-faint" as any]: `${modalEffect.c1}2b`,
                 }}
               >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                <button
+                  type="button"
+                  className="rl-fly-close-x"
+                  onClick={closeMember}
+                  aria-label="ปิดหน้าต่าง"
                 >
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
-                </svg>
-                <span>
-                  {savingImg
-                    ? "กำลังสร้างรูป..."
-                    : savedImg
-                    ? "บันทึกรูปแล้ว ✓"
-                    : "บันทึกรูปการ์ด"}
-                </span>
-              </button>
+                  ✕
+                </button>
+
+                <div>
+                  <div
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 800,
+                      letterSpacing: "0.14em",
+                      textTransform: "uppercase",
+                      color: roleColor || primaryColor,
+                      marginBottom: 10,
+                    }}
+                  >
+                    MEMBER COLLECTOR PASS
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      padding: "10px 12px",
+                      borderRadius: 16,
+                      background: "rgba(0,0,0,0.34)",
+                      border: "1px solid rgba(255,255,255,0.12)",
+                      marginBottom: 12,
+                      textAlign: "left",
+                    }}
+                  >
+                    <img
+                      src={
+                        activeMember.avatarUrl ||
+                        "https://placehold.co/120x120/14161e/ffffff?text=R"
+                      }
+                      alt={activeMember.name}
+                      style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: "50%",
+                        objectFit: "cover",
+                        border: `2px solid ${avatarBorderColor}`,
+                      }}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 16,
+                          fontWeight: 800,
+                          ...nameStyle(activeMember, gradient),
+                        }}
+                      >
+                        {activeMember.name}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: mutedColor }}>
+                        {activeMember.title || selectedCategoryName}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: 8,
+                      marginBottom: 14,
+                      textAlign: "left",
+                    }}
+                  >
+                    <div
+                      style={{
+                        padding: "9px 11px",
+                        borderRadius: 12,
+                        background: "rgba(255,255,255,0.05)",
+                        border: "1px solid rgba(255,255,255,0.1)",
+                      }}
+                    >
+                      <div style={{ fontSize: 10, color: mutedColor }}>
+                        หมวดหมู่
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          color: "#fff",
+                          marginTop: 2,
+                        }}
+                      >
+                        {selectedCategoryName || "-"}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        padding: "9px 11px",
+                        borderRadius: 12,
+                        background: "rgba(255,255,255,0.05)",
+                        border: "1px solid rgba(255,255,255,0.1)",
+                      }}
+                    >
+                      <div style={{ fontSize: 10, color: mutedColor }}>
+                        ยอดหัวใจสะสม
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          color: "#fb7185",
+                          marginTop: 2,
+                        }}
+                      >
+                        ♥ {activeMember._likes || 0} คะแนน
+                      </div>
+                    </div>
+
+                    {activeMember.gameUid || activeMember.robloxUsername ? (
+                      <div
+                        style={{
+                          padding: "9px 11px",
+                          borderRadius: 12,
+                          background: "rgba(255,255,255,0.05)",
+                          border: "1px solid rgba(255,255,255,0.1)",
+                          gridColumn: "1 / -1",
+                        }}
+                      >
+                        <div style={{ fontSize: 10, color: mutedColor }}>
+                          Game UID / ชื่อในเกม
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            color: "#fff",
+                            marginTop: 2,
+                          }}
+                        >
+                          {activeMember.gameUid || activeMember.robloxUsername}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {activeMember.joinedAt ? (
+                      <div
+                        style={{
+                          padding: "9px 11px",
+                          borderRadius: 12,
+                          background: "rgba(255,255,255,0.05)",
+                          border: "1px solid rgba(255,255,255,0.1)",
+                          gridColumn: "1 / -1",
+                        }}
+                      >
+                        <div style={{ fontSize: 10, color: mutedColor }}>
+                          วันที่เข้าร่วม
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            color: "#fff",
+                            marginTop: 2,
+                          }}
+                        >
+                          {activeMember.joinedAt}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* QR Code สแกนเปิดการ์ด */}
+                  {modalShareUrl ? (
+                    <div
+                      style={{
+                        padding: "12px",
+                        borderRadius: 16,
+                        background: "rgba(0,0,0,0.36)",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <div
+                        style={{
+                          padding: 8,
+                          borderRadius: 12,
+                          background: "#ffffff",
+                        }}
+                      >
+                        <img
+                          src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(
+                            modalShareUrl
+                          )}`}
+                          alt={`QR Code สำหรับการ์ด ${activeMember.name}`}
+                          width={116}
+                          height={116}
+                          style={{ display: "block" }}
+                        />
+                      </div>
+                      <div style={{ fontSize: 11, color: mutedColor }}>
+                        สแกน QR Code เพื่อเปิดการ์ดของ {activeMember.name}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div
+                  style={{
+                    marginTop: 14,
+                    display: "flex",
+                    justifyContent: "center",
+                    gap: 8,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="rl-action-chip"
+                    onClick={() => setIsFlipped(false)}
+                    style={{
+                      background: gradient,
+                      borderColor: "rgba(255,255,255,0.28)",
+                      padding: "8px 18px",
+                    }}
+                  >
+                    ↺ พลิกกลับด้านหน้า
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
