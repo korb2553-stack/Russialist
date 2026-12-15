@@ -176,28 +176,45 @@ export default function PerimeterPet({
     <div
       ref={anchorRef}
       style={{
+        position: 'absolute',
         left: `${pos.x}px`,
         top: `${pos.y}px`,
         transform: 'translate(-50%, -50%)',
+        zIndex: 30,
+        cursor: 'pointer',
+        userSelect: 'none',
       }}
       onClick={handleClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       title="คลิกลูบหัวสัตว์เลี้ยง"
-      className="absolute z-30 cursor-pointer select-none"
     >
       <style>{`
         @keyframes petHeartRise {
-          0% { opacity: 1; transform: translateY(0) scale(0.8); }
-          100% { opacity: 0; transform: translateY(-28px) scale(1.3); }
+          0% { opacity: 1; transform: translate(-50%, 0) scale(0.8); }
+          100% { opacity: 0; transform: translate(-50%, -28px) scale(1.3); }
         }
       `}</style>
 
       {/* กล่องคำพูด */}
       {(hovered || reaction) && (
         <div
-          style={{ borderColor: accentColor }}
-          className="absolute -top-11 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-xl bg-zinc-950/95 border text-[11px] text-white whitespace-nowrap shadow-xl pointer-events-none z-40"
+          style={{
+            position: 'absolute',
+            top: -42,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '4px 10px',
+            borderRadius: 12,
+            background: 'rgba(9, 9, 11, 0.95)',
+            border: `1px solid ${accentColor}`,
+            fontSize: 11,
+            color: '#ffffff',
+            whiteSpace: 'nowrap',
+            boxShadow: '0 8px 20px rgba(0,0,0,0.45)',
+            pointerEvents: 'none',
+            zIndex: 40,
+          }}
         >
           {displayQuote}
         </div>
@@ -207,8 +224,14 @@ export default function PerimeterPet({
       {hearts.map((id) => (
         <span
           key={id}
-          style={{ animation: 'petHeartRise 0.9s ease-out forwards' }}
-          className="absolute -top-6 left-1/2 -translate-x-1/2 text-sm pointer-events-none"
+          style={{
+            position: 'absolute',
+            top: -24,
+            left: '50%',
+            fontSize: 14,
+            pointerEvents: 'none',
+            animation: 'petHeartRise 0.9s ease-out forwards',
+          }}
         >
           ❤️
         </span>
@@ -220,8 +243,8 @@ export default function PerimeterPet({
           transform: `rotate(${pos.rotate + pos.wiggle}deg) scaleX(${
             pos.flipX ? -1 : 1
           })`,
+          transition: 'transform 75ms linear',
         }}
-        className="transition-transform duration-75"
       >
         <PetVisual
           animal={pet.animal}
@@ -235,10 +258,21 @@ export default function PerimeterPet({
       {pet.name && (
         <div
           style={{
+            position: 'absolute',
+            bottom: -12,
+            left: '50%',
+            transform: 'translateX(-50%)',
             backgroundColor: 'rgba(9, 9, 11, 0.88)',
-            borderColor: `${accentColor}88`,
+            border: `1px solid ${accentColor}88`,
+            padding: '1px 7px',
+            borderRadius: 999,
+            fontSize: 9,
+            fontWeight: 600,
+            color: '#ffffff',
+            whiteSpace: 'nowrap',
+            boxShadow: '0 2px 6px rgba(0,0,0,0.4)',
+            pointerEvents: 'none',
           }}
-          className="absolute -bottom-3 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded-full border text-[9px] font-medium text-white whitespace-nowrap shadow pointer-events-none"
         >
           {pet.name}
         </div>
