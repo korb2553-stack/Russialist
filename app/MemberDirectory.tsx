@@ -1753,22 +1753,18 @@ export default function MemberDirectory({
   const [savingImg, setSavingImg] = useState(false);
   const [savedImg, setSavedImg] = useState(false);
 
-  // เทียบการ์ด 2 ใบ (Card VS Compare)
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [isCompareMode, setIsCompareMode] = useState(false);
   const [showCompareModal, setShowCompareModal] = useState(false);
 
-  // เอฟเฟกต์ฉากหลัง (ละอองไฟ / หิมะ / ซากุระ / ปิด)
   const [effectMode, setEffectMode] = useState<AmbientEffectMode>(
     ambientEffect || "embers"
   );
 
-  // ยอดหัวใจ & สถานะกดถูกใจ
   const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
   const [extraLikes, setExtraLikes] = useState<Record<string, number>>({});
   const [justLikedId, setJustLikedId] = useState<string | null>(null);
 
-  // เพลงประจำตัวตอนเปิดการ์ด
   const cardAudioRef = useRef<HTMLAudioElement | null>(null);
   const pausedGlobalAudiosRef = useRef<HTMLAudioElement[]>([]);
   const [isCardSongPlaying, setIsCardSongPlaying] = useState(false);
@@ -1777,7 +1773,6 @@ export default function MemberDirectory({
   const deepLinkHandled = useRef(false);
   const modalBadgesRef = useRef<HTMLDivElement | null>(null);
 
-  // โหลดยอดไลก์ที่เคยกดจาก localStorage
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -1792,7 +1787,6 @@ export default function MemberDirectory({
     }
   }, []);
 
-  // ผสานข้อมูลสมาชิกกับยอดหัวใจ
   const enrichedMembers = useMemo(() => {
     return members.map((m: any, idx: number) => {
       const memberKey = getMemberKey(m, idx);
@@ -1809,7 +1803,6 @@ export default function MemberDirectory({
     });
   }, [members, extraLikes]);
 
-  // นับจำนวนคนออนไลน์ และคนกำลังสตรีม/เล่น VR ตามสถานะที่ตั้งไว้
   const { onlineCount, playingCount } = useMemo(() => {
     let online = 0;
     let playing = 0;
@@ -1820,7 +1813,6 @@ export default function MemberDirectory({
     return { onlineCount: online, playingCount: playing };
   }, [enrichedMembers]);
 
-  // คำนวณอันดับ Top 3 ยอดหัวใจสูงสุด
   const topRankMap = useMemo(() => {
     const sorted = [...enrichedMembers]
       .filter((m: any) => m._likes > 0)
@@ -1832,7 +1824,6 @@ export default function MemberDirectory({
     return map;
   }, [enrichedMembers]);
 
-  // สมาชิก 2 คนที่ถูกเลือกมาเทียบการ์ด
   const compareMembers = useMemo(() => {
     return compareIds
       .map((id) =>
@@ -1841,7 +1832,6 @@ export default function MemberDirectory({
       .filter(Boolean);
   }, [compareIds, enrichedMembers]);
 
-  // เปิดการ์ดอัตโนมัติถ้าเข้าผ่านลิงก์ ?member=...
   useEffect(() => {
     if (deepLinkHandled.current || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -1863,7 +1853,6 @@ export default function MemberDirectory({
     );
   }, [enrichedMembers, selectedMemberId]);
 
-  // จัดการเพลงประจำตัวตอนเปิด/ปิดการ์ด
   useEffect(() => {
     const songUrl = (
       activeMember?.cardSongUrl ||
@@ -2074,7 +2063,6 @@ export default function MemberDirectory({
     [filteredSections]
   );
 
-  // สร้างรายการข้อความวิ่งประกาศ
   const tickerItems = useMemo(() => {
     if (Array.isArray(announcements) && announcements.length > 0) {
       return announcements.filter((t) => Boolean(t?.trim()));
@@ -2191,6 +2179,9 @@ export default function MemberDirectory({
   const modalCardBg = activeMember
     ? getSolidCardFill(activeMember, cardBg)
     : cardBg;
+  const modalInnerBg = modalCardBg.includes("gradient(")
+    ? modalCardBg
+    : `linear-gradient(${modalCardBg}, ${modalCardBg})`;
   const modalCardBorder =
     activeMember?.cardBorderColor?.trim() || cardBorderColor;
   const modalCutout =
@@ -2447,6 +2438,12 @@ export default function MemberDirectory({
         .member-clickable:active {
           transform: scale(0.97);
         }
+        @media (hover: none), (pointer: coarse) {
+          .member-clickable,
+          .member-clickable:hover {
+            transform: none;
+          }
+        }
         .member.member-vs-selected {
           outline: 2.5px solid ${primaryColor};
           outline-offset: 2px;
@@ -2597,44 +2594,38 @@ export default function MemberDirectory({
           border-color: var(--card-effect-color) !important;
         }
         .member.member-animated-border {
-          position: relative;
-          isolation: isolate;
-          overflow: hidden !important;
+          border: 2px solid transparent !important;
+          background-color: transparent !important;
+          background-image:
+            var(--member-inner-bg, linear-gradient(var(--member-solid-bg, #0e1016), var(--member-solid-bg, #0e1016))),
+            conic-gradient(
+              from var(--rl-border-angle),
+              transparent 0%,
+              var(--card-effect-color) 18%,
+              #ffffff 25%,
+              var(--card-effect-color) 32%,
+              transparent 50%,
+              var(--card-effect-color-2) 72%,
+              #ffffff 78%,
+              var(--card-effect-color-2) 84%,
+              transparent 100%
+            ) !important;
+          background-origin: border-box !important;
+          background-clip: padding-box, border-box !important;
+          animation: rlBorderAngleSpin 3.4s linear infinite !important;
+        }
+        .member.member-has-glow.member-animated-border {
           border-color: transparent !important;
+          animation: rlNeonPulse 2.8s ease-in-out infinite, rlBorderAngleSpin 3.4s linear infinite !important;
         }
-        .member.member-animated-border::before {
-          content: "";
-          position: absolute;
-          inset: 0;
-          z-index: 0;
-          border-radius: inherit;
-          background: conic-gradient(
-            from var(--rl-border-angle),
-            transparent 0%,
-            var(--card-effect-color) 18%,
-            #ffffff 25%,
-            var(--card-effect-color) 32%,
-            transparent 50%,
-            var(--card-effect-color-2) 72%,
-            #ffffff 78%,
-            var(--card-effect-color-2) 84%,
-            transparent 100%
-          );
-          animation: rlBorderAngleSpin 3.4s linear infinite;
-          pointer-events: none;
-        }
-        .member.member-animated-border::after {
-          content: "";
-          position: absolute;
-          z-index: 1;
-          inset: 2px;
-          border-radius: 16px;
-          background: var(--member-solid-bg, #0e1016);
-          pointer-events: none;
-        }
-        .member.member-animated-border > *:not(.rl-corner-tag):not(.rl-holo-shine):not(.rl-top-right-actions) {
-          position: relative;
-          z-index: 2;
+        .member.member-animated-border::before,
+        .member.member-animated-border::after,
+        .member-animated-border::before,
+        .member-animated-border::after {
+          content: none !important;
+          display: none !important;
+          width: 0 !important;
+          height: 0 !important;
         }
         @keyframes rlBackdropFadeIn {
           from { opacity: 0; }
@@ -2744,42 +2735,38 @@ export default function MemberDirectory({
           border-color: var(--card-effect-color) !important;
         }
         .rl-fly-card.rl-fly-animated-border {
-          isolation: isolate;
+          border: 2.5px solid transparent !important;
+          background-color: transparent !important;
+          background-image:
+            var(--member-inner-bg, linear-gradient(var(--member-solid-bg, #0e1016), var(--member-solid-bg, #0e1016))),
+            conic-gradient(
+              from var(--rl-border-angle),
+              transparent 0%,
+              var(--card-effect-color) 18%,
+              #ffffff 25%,
+              var(--card-effect-color) 32%,
+              transparent 50%,
+              var(--card-effect-color-2) 72%,
+              #ffffff 78%,
+              var(--card-effect-color-2) 84%,
+              transparent 100%
+            ) !important;
+          background-origin: border-box !important;
+          background-clip: padding-box, border-box !important;
+          animation: rlBorderAngleSpin 3.4s linear infinite !important;
+        }
+        .rl-fly-card.rl-fly-has-glow.rl-fly-animated-border {
           border-color: transparent !important;
+          animation: rlNeonPulse 2.8s ease-in-out infinite, rlBorderAngleSpin 3.4s linear infinite !important;
         }
-        .rl-fly-card.rl-fly-animated-border::before {
-          content: "";
-          position: absolute;
-          inset: 0;
-          z-index: 0;
-          border-radius: inherit;
-          background: conic-gradient(
-            from var(--rl-border-angle),
-            transparent 0%,
-            var(--card-effect-color) 18%,
-            #ffffff 25%,
-            var(--card-effect-color) 32%,
-            transparent 50%,
-            var(--card-effect-color-2) 72%,
-            #ffffff 78%,
-            var(--card-effect-color-2) 84%,
-            transparent 100%
-          );
-          animation: rlBorderAngleSpin 3.4s linear infinite;
-          pointer-events: none;
-        }
-        .rl-fly-card.rl-fly-animated-border::after {
-          content: "";
-          position: absolute;
-          z-index: 1;
-          inset: 2.5px;
-          border-radius: 21.5px;
-          background: var(--member-solid-bg, #0e1016);
-          pointer-events: none;
-        }
-        .rl-fly-card.rl-fly-animated-border > *:not(.rl-fly-close-x):not(.rl-corner-tag):not(.rl-holo-shine) {
-          position: relative;
-          z-index: 2;
+        .rl-fly-card.rl-fly-animated-border::before,
+        .rl-fly-card.rl-fly-animated-border::after,
+        .rl-fly-animated-border::before,
+        .rl-fly-animated-border::after {
+          content: none !important;
+          display: none !important;
+          width: 0 !important;
+          height: 0 !important;
         }
         .rl-fly-close-x {
           position: absolute !important;
@@ -2947,7 +2934,6 @@ export default function MemberDirectory({
         }
       `}</style>
 
-      {/* แถบตัววิ่งประกาศหน้าเว็บ */}
       {tickerItems.length > 0 ? (
         <div className="rl-ticker-bar">
           <div
@@ -3130,7 +3116,6 @@ export default function MemberDirectory({
           </button>
         </div>
 
-        {/* แถบตัวกรองสถานะ */}
         <div className="rl-live-bar">
           <button
             type="button"
@@ -3337,6 +3322,9 @@ export default function MemberDirectory({
                 );
                 const memberCardBg = getMemberCardBackground(m, cardBg);
                 const memberSolidBg = getSolidCardFill(m, cardBg);
+                const memberInnerBg = memberSolidBg.includes("gradient(")
+                  ? memberSolidBg
+                  : `linear-gradient(${memberSolidBg}, ${memberSolidBg})`;
                 const memberCardBorder =
                   m.cardBorderColor?.trim() || cardBorderColor;
                 const memberCutout =
@@ -3379,6 +3367,7 @@ export default function MemberDirectory({
                     style={{
                       ["--member-card-bg" as any]: memberCardBg,
                       ["--member-solid-bg" as any]: memberSolidBg,
+                      ["--member-inner-bg" as any]: memberInnerBg,
                       ["--member-card-border" as any]: memberCardBorder,
                       ["--card-effect-color" as any]: eff.c1,
                       ["--card-effect-color-2" as any]: eff.c2,
@@ -3389,7 +3378,6 @@ export default function MemberDirectory({
                   >
                     {enable3dTilt ? <div className="rl-holo-shine" /> : null}
 
-                    {/* ป้ายมุมซ้ายบน (Tag หรืออันดับ Top 3) */}
                     {cornerTag ? (
                       <span
                         className="rl-corner-tag"
@@ -3417,7 +3405,6 @@ export default function MemberDirectory({
                       </span>
                     ) : null}
 
-                    {/* ปุ่ม VS + ปุ่มกดหัวใจมุมขวาบน */}
                     <div className="rl-top-right-actions">
                       <button
                         type="button"
@@ -3454,15 +3441,9 @@ export default function MemberDirectory({
                     {hasBanner ? (
                       <div
                         style={{
-                          width: hasAnimatedBorder
-                            ? "calc(100% + 32px)"
-                            : "calc(100% + 36px)",
-                          marginLeft: hasAnimatedBorder ? -16 : -18,
-                          marginRight: hasAnimatedBorder ? -16 : -18,
-                          marginTop: hasAnimatedBorder ? 2 : 0,
-                          borderRadius: hasAnimatedBorder
-                            ? "16px 16px 0 0"
-                            : undefined,
+                          width: "calc(100% + 36px)",
+                          marginLeft: -18,
+                          marginRight: -18,
                           height: 92,
                           background:
                             m.bannerColor?.trim() ||
@@ -3617,7 +3598,6 @@ export default function MemberDirectory({
         ))}
       </div>
 
-      {/* แถบลอยด้านล่างสำหรับเลือกการ์ดเทียบ VS */}
       {isCompareMode || compareIds.length > 0 ? (
         <div className="rl-vs-dock">
           <div className="rl-vs-slot">
@@ -3755,7 +3735,6 @@ export default function MemberDirectory({
         </div>
       ) : null}
 
-      {/* ปุ่มเลือกเอฟเฟกต์ฉากหลังมุมขวาล่าง */}
       <div className="rl-effect-switcher" aria-label="เลือกเอฟเฟกต์ฉากหลัง">
         {(
           [
@@ -3782,7 +3761,6 @@ export default function MemberDirectory({
         })}
       </div>
 
-      {/* หน้าต่างเทียบการ์ด 2 ใบ (VS Comparison Modal) */}
       {showCompareModal && memberA && memberB ? (
         <div
           className="rl-fly-overlay"
@@ -4072,7 +4050,6 @@ export default function MemberDirectory({
               })}
             </div>
 
-            {/* ตารางเทียบค่าพลังแบบแถวต่อแถว */}
             <div
               style={{
                 display: "flex",
@@ -4081,7 +4058,6 @@ export default function MemberDirectory({
                 marginTop: 14,
               }}
             >
-              {/* ยอดหัวใจ */}
               <div className="rl-vs-stat-row">
                 <div
                   style={{
@@ -4123,7 +4099,6 @@ export default function MemberDirectory({
                 </div>
               </div>
 
-              {/* สถานะ */}
               <div className="rl-vs-stat-row">
                 <div style={{ textAlign: "left", color: "#e2e8f0" }}>
                   {getStatusLabel(memberA.status, memberA.statusText) ||
@@ -4145,7 +4120,6 @@ export default function MemberDirectory({
                 </div>
               </div>
 
-              {/* จำนวนตราประดับ */}
               <div className="rl-vs-stat-row">
                 <div style={{ textAlign: "left", fontWeight: 700 }}>
                   {Array.isArray(memberA.badges) ? memberA.badges.length : 0}{" "}
@@ -4218,7 +4192,6 @@ export default function MemberDirectory({
             <div
               className={`rl-fly-flip-inner${isFlipped ? " is-flipped" : ""}`}
             >
-              {/* ด้านหน้าการ์ด (Front) */}
               <div
                 className={`rl-fly-card${
                   modalHasGlow ? " rl-fly-has-glow" : ""
@@ -4232,6 +4205,7 @@ export default function MemberDirectory({
                   borderColor: modalCardBorder,
                   pointerEvents: isFlipped ? "none" : "auto",
                   ["--member-solid-bg" as any]: modalCardBg,
+                  ["--member-inner-bg" as any]: modalInnerBg,
                   ["--card-effect-color" as any]: modalEffect.c1,
                   ["--card-effect-color-2" as any]: modalEffect.c2,
                   ["--card-glow-strong" as any]: `${modalEffect.c1}aa`,
@@ -4281,15 +4255,9 @@ export default function MemberDirectory({
                 {modalHasBanner ? (
                   <div
                     style={{
-                      width: modalHasAnimatedBorder
-                        ? "calc(100% + 35px)"
-                        : "calc(100% + 40px)",
-                      marginLeft: modalHasAnimatedBorder ? -17.5 : -20,
-                      marginRight: modalHasAnimatedBorder ? -17.5 : -20,
-                      marginTop: modalHasAnimatedBorder ? 2.5 : 0,
-                      borderRadius: modalHasAnimatedBorder
-                        ? "21.5px 21.5px 0 0"
-                        : undefined,
+                      width: "calc(100% + 40px)",
+                      marginLeft: -20,
+                      marginRight: -20,
                       height: 118,
                       background:
                         activeMember.bannerColor?.trim() ||
@@ -4460,7 +4428,6 @@ export default function MemberDirectory({
                   </div>
                 ) : null}
 
-                {/* แถบเล่นเพลงประจำตัวการ์ด */}
                 {modalSongUrl ? (
                   <div
                     style={{
@@ -4693,7 +4660,6 @@ export default function MemberDirectory({
                 </div>
               </div>
 
-              {/* ด้านหลังการ์ด (Back - Collector Pass & QR Code) */}
               <div
                 className={`rl-fly-card-back${
                   modalHasGlow ? " rl-fly-has-glow" : ""
@@ -4881,7 +4847,6 @@ export default function MemberDirectory({
                     ) : null}
                   </div>
 
-                  {/* QR Code สแกนเปิดการ์ด */}
                   {modalShareUrl ? (
                     <div
                       style={{
