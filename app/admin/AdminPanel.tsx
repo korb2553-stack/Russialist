@@ -95,7 +95,7 @@ function socialBg(platform: string | undefined, url: string | undefined, fallbac
     return "linear-gradient(45deg,#f09433 0%,#e6683c 25%,#dc2743 50%,#cc2366 75%,#bc1888 100%)";
   if (key.includes("facebook") || /\bfb\b/.test(key)) return "#1877F2";
   if (key.includes("discord")) return "#5865F2";
-  if (key.includes("roblox")) return "#E2231A";
+  if (key.includes("roblox")) return "#000000";
   if (key.includes("tiktok")) return "#000000";
   if (key.includes("youtube") || key.includes("youtu.be")) return "#FF0000";
   if (key.includes("twitch")) return "#9146FF";
@@ -402,6 +402,7 @@ export default function AdminPanel() {
   const [json, setJson] = useState("");
   const [uploading, setUploading] = useState("");
   const [memberForm, setMemberForm] = useState<AnyObj | null>(null);
+  const [memberCatFilter, setMemberCatFilter] = useState("all");
   const [categoryForm, setCategoryForm] = useState<AnyObj | null>(null);
   const [customBadgeName, setCustomBadgeName] = useState("");
   const [customBadgeUrl, setCustomBadgeUrl] = useState("");
@@ -696,11 +697,16 @@ export default function AdminPanel() {
   function addMember() {
     setCustomBadgeName("");
     setCustomBadgeUrl("");
+    const defaultCat =
+      memberCatFilter !== "all"
+        ? memberCatFilter
+        : data.categories[0]?.id || "";
     setMemberForm({
       id: uid(),
-      categoryId: data.categories[0]?.id || "",
+      categoryId: defaultCat,
       name: "",
       title: "",
+      bio: "",
       avatarUrl: "",
       avatarDecorationUrl: "",
       avatarDecorationPreset: "none",
@@ -710,6 +716,9 @@ export default function AdminPanel() {
       cardColor2: "",
       cardGradientAngle: 135,
       cardBorderColor: "",
+      cardGlow: false,
+      cardAnimatedBorder: false,
+      cardEffectColor: "",
       status: "online",
       statusText: "",
       statusIconUrl: "",
@@ -723,6 +732,29 @@ export default function AdminPanel() {
       badges: [],
       socials: [],
     });
+  }
+
+  async function moveMember(memberId: string, direction: "up" | "down") {
+    if (busy) return;
+    const list = [...data.members];
+    const currentIdx = list.findIndex((m: any) => m.id === memberId);
+    if (currentIdx < 0) return;
+
+    const targetCatId = list[currentIdx].categoryId;
+    const sameCatIndices = list
+      .map((m: any, idx: number) => (m.categoryId === targetCatId ? idx : -1))
+      .filter((idx: number) => idx >= 0);
+
+    const posInCat = sameCatIndices.indexOf(currentIdx);
+    const swapPosInCat = direction === "up" ? posInCat - 1 : posInCat + 1;
+    if (swapPosInCat < 0 || swapPosInCat >= sameCatIndices.length) return;
+
+    const swapIdx = sameCatIndices[swapPosInCat];
+    [list[currentIdx], list[swapIdx]] = [list[swapIdx], list[currentIdx]];
+
+    const nextData = { ...data, members: list };
+    setData(nextData);
+    await persistData(nextData, "อัปเดตลำดับสมาชิกและหน้าเว็บเรียบร้อยแล้ว");
   }
 
   async function saveMember() {
@@ -771,10 +803,24 @@ export default function AdminPanel() {
     memberForm?.cardColor2?.trim() ||
     data.theme?.cardBg ||
     "#0e1016";
+  const previewEffectColor = (
+    memberForm?.cardEffectColor ||
+    memberForm?.cardBorderColor ||
+    memberForm?.cardColor2 ||
+    memberForm?.cardColor ||
+    primaryColor
+  ).trim();
   const previewCardBorder =
-    memberForm?.cardBorderColor?.trim() ||
-    data.theme?.cardBorderColor ||
-    "rgba(255,255,255,0.1)";
+    memberForm?.cardGlow || memberForm?.cardAnimatedBorder
+      ? previewEffectColor
+      : memberForm?.cardBorderColor?.trim() ||
+        data.theme?.cardBorderColor ||
+        "rgba(255,255,255,0.1)";
+
+  const visibleAdminMembers =
+    memberCatFilter === "all"
+      ? data.members
+      : data.members.filter((m: any) => m.categoryId === memberCatFilter);
 
   if (!logged)
     return (
@@ -809,7 +855,17 @@ export default function AdminPanel() {
   return (
     <main className="admin-wrap">
       <link rel="stylesheet" href={FONTS_URL} />
-      <style>{`@import url("${FONTS_URL}");`}</style>
+      <style>{`
+        @import url("${FONTS_URL}");
+        @keyframes adminPreviewGlow {
+          0%, 100% {
+            box-shadow: 0 0 16px ${previewEffectColor}66, 0 0 32px ${previewEffectColor}33;
+          }
+          50% {
+            box-shadow: 0 0 24px ${previewEffectColor}aa, 0 0 46px ${previewEffectColor}55;
+          }
+        }
+      `}</style>
       <div className="admin-panel">
         <header className="admin-header">
           <div>
@@ -883,202 +939,329 @@ export default function AdminPanel() {
               {tab === "members" && (
                 <>
                   <div className="toolbar">
-                    <p>สมาชิกทั้งหมด {data.members.length} คน</p>
+                    <p>สมาชิกทั้งหมด {data.members.length} คน (กด ↑ ↓ เพื่อเรียงลำดับในหมวด)</p>
                     <button className="btn" onClick={addMember}>
                       ＋ เพิ่มสมาชิก
                     </button>
                   </div>
-                  {data.members.length === 0 && (
+
+                  {/* ตัวกรองหมวดหมู่ในหน้าแอดมิน */}
+                  {data.categories.length > 1 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: 6,
+                        flexWrap: "wrap",
+                        marginBottom: 12,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className={`btn ${
+                          memberCatFilter === "all" ? "" : "secondary"
+                        }`}
+                        style={{ padding: "5px 12px", fontSize: 12 }}
+                        onClick={() => setMemberCatFilter("all")}
+                      >
+                        ทั้งหมด ({data.members.length})
+                      </button>
+                      {data.categories.map((cat: any) => {
+                        const cnt = data.members.filter(
+                          (m: any) => m.categoryId === cat.id
+                        ).length;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            className={`btn ${
+                              memberCatFilter === cat.id ? "" : "secondary"
+                            }`}
+                            style={{ padding: "5px 12px", fontSize: 12 }}
+                            onClick={() => setMemberCatFilter(cat.id)}
+                          >
+                            {cat.name} ({cnt})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {visibleAdminMembers.length === 0 && (
                     <div className="empty-admin">
-                      ยังไม่มีสมาชิก กด “เพิ่มสมาชิก” เพื่อเริ่มต้น
+                      ยังไม่มีสมาชิกในหมวดนี้ กด “เพิ่มสมาชิก” เพื่อเริ่มต้น
                     </div>
                   )}
                   <div className="member-list">
-                    {data.members.map((m: any) => (
-                      <article
-                        className="member-row"
-                        key={m.id}
-                        style={{
-                          background: getMemberCardBackground(m, "#12131a"),
-                          borderColor:
-                            m.cardBorderColor?.trim() ||
-                            "rgba(255,255,255,0.08)",
-                        }}
-                      >
-                        <div
+                    {visibleAdminMembers.map((m: any) => {
+                      const sameCatMembers = data.members.filter(
+                        (x: any) => x.categoryId === m.categoryId
+                      );
+                      const posInCat = sameCatMembers.findIndex(
+                        (x: any) => x.id === m.id
+                      );
+                      const effCol = (
+                        m.cardEffectColor ||
+                        m.cardBorderColor ||
+                        m.cardColor2 ||
+                        m.cardColor ||
+                        primaryColor
+                      ).trim();
+
+                      return (
+                        <article
+                          className="member-row"
+                          key={m.id}
                           style={{
-                            position: "relative",
-                            width: 48,
-                            height: 48,
-                            flexShrink: 0,
+                            background: getMemberCardBackground(m, "#12131a"),
+                            borderColor:
+                              m.cardGlow || m.cardAnimatedBorder
+                                ? effCol
+                                : m.cardBorderColor?.trim() ||
+                                  "rgba(255,255,255,0.08)",
+                            boxShadow: m.cardGlow
+                              ? `0 0 14px ${effCol}44`
+                              : undefined,
                           }}
                         >
-                          <img
-                            src={
-                              m.avatarUrl || "https://placehold.co/80x80?text=R"
-                            }
-                            alt={m.name}
-                            style={{
-                              width: "100%",
-                              height: "100%",
-                              borderRadius: "50%",
-                              objectFit: "cover",
-                            }}
-                          />
-                          {m.avatarDecorationUrl ? (
-                            <img
-                              src={m.avatarDecorationUrl}
-                              alt=""
-                              style={{
-                                position: "absolute",
-                                top: "50%",
-                                left: "50%",
-                                width: "126%",
-                                height: "126%",
-                                transform: "translate(-50%, -50%)",
-                                objectFit: "contain",
-                                pointerEvents: "none",
-                              }}
-                            />
-                          ) : m.avatarDecorationPreset &&
-                            m.avatarDecorationPreset !== "none" ? (
-                            <div
-                              style={{
-                                position: "absolute",
-                                top: "50%",
-                                left: "50%",
-                                width: "126%",
-                                height: "126%",
-                                transform: "translate(-50%, -50%)",
-                                pointerEvents: "none",
-                              }}
-                            >
-                              <DiscordDecoration
-                                preset={m.avatarDecorationPreset}
-                              />
-                            </div>
-                          ) : null}
-                          <MemberStatusBadge
-                            status={m.status}
-                            statusText={m.statusText}
-                            statusIconUrl={m.statusIconUrl}
-                            statusColor={m.statusColor}
-                            cutoutColor={m.cardColor?.trim() || "#12131a"}
-                            size={Math.min(
-                              22,
-                              Math.max(
-                                14,
-                                Math.round((Number(m.statusSize) || 26) * 0.65)
-                              )
-                            )}
-                          />
-                        </div>
-                        <div className="member-info">
                           <div
                             style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 6,
-                              flexWrap: "wrap",
+                              position: "relative",
+                              width: 48,
+                              height: 48,
+                              flexShrink: 0,
                             }}
                           >
-                            <b style={nameStyle(m, activeGradient)}>{m.name}</b>
-                            {Array.isArray(m.badges) && m.badges.length > 0 && (
-                              <span
+                            <img
+                              src={
+                                m.avatarUrl || "https://placehold.co/80x80?text=R"
+                              }
+                              alt={m.name}
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                borderRadius: "50%",
+                                objectFit: "cover",
+                              }}
+                            />
+                            {m.avatarDecorationUrl ? (
+                              <img
+                                src={m.avatarDecorationUrl}
+                                alt=""
                                 style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: 4,
+                                  position: "absolute",
+                                  top: "50%",
+                                  left: "50%",
+                                  width: "126%",
+                                  height: "126%",
+                                  transform: "translate(-50%, -50%)",
+                                  objectFit: "contain",
+                                  pointerEvents: "none",
+                                }}
+                              />
+                            ) : m.avatarDecorationPreset &&
+                              m.avatarDecorationPreset !== "none" ? (
+                              <div
+                                style={{
+                                  position: "absolute",
+                                  top: "50%",
+                                  left: "50%",
+                                  width: "126%",
+                                  height: "126%",
+                                  transform: "translate(-50%, -50%)",
+                                  pointerEvents: "none",
                                 }}
                               >
-                                {m.badges.map((b: MemberBadge) => (
-                                  <span key={b.id} title={b.label}>
-                                    <BadgeIcon badge={b} size={14} />
-                                  </span>
-                                ))}
-                              </span>
-                            )}
+                                <DiscordDecoration
+                                  preset={m.avatarDecorationPreset}
+                                />
+                              </div>
+                            ) : null}
+                            <MemberStatusBadge
+                              status={m.status}
+                              statusText={m.statusText}
+                              statusIconUrl={m.statusIconUrl}
+                              statusColor={m.statusColor}
+                              cutoutColor={m.cardColor?.trim() || "#12131a"}
+                              size={Math.min(
+                                22,
+                                Math.max(
+                                  14,
+                                  Math.round((Number(m.statusSize) || 26) * 0.65)
+                                )
+                              )}
+                            />
                           </div>
-                          <small>
-                            {m.title || "ไม่ระบุตำแหน่ง"} ·{" "}
-                            {data.categories.find(
-                              (c: any) => c.id === m.categoryId
-                            )?.name || "ไม่มีหมวด"}
-                          </small>
-                          {(m.socials ?? []).filter((s: any) => s.url).length >
-                            0 && (
+                          <div className="member-info">
                             <div
                               style={{
                                 display: "flex",
+                                alignItems: "center",
                                 gap: 6,
-                                marginTop: 6,
                                 flexWrap: "wrap",
                               }}
                             >
-                              {(m.socials ?? [])
-                                .filter((s: any) => s.url)
-                                .map((s: any, idx: number) => (
-                                  <span
-                                    key={idx}
-                                    title={s.platform}
-                                    style={{
-                                      width: 24,
-                                      height: 24,
-                                      borderRadius: "50%",
-                                      background: useBrandColors
-                                        ? socialBg(
-                                            s.platform,
-                                            s.url,
-                                            activeGradient
-                                          )
-                                        : activeGradient,
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      justifyContent: "center",
-                                      color: "#fff",
-                                    }}
-                                  >
-                                    <SocialIcon
-                                      platform={s.platform}
-                                      url={s.url}
-                                    />
-                                  </span>
-                                ))}
+                              <b style={nameStyle(m, activeGradient)}>{m.name}</b>
+                              {Array.isArray(m.badges) && m.badges.length > 0 && (
+                                <span
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 4,
+                                  }}
+                                >
+                                  {m.badges.map((b: MemberBadge) => (
+                                    <span key={b.id} title={b.label}>
+                                      <BadgeIcon badge={b} size={14} />
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
+                              {m.cardGlow ? (
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    padding: "1px 6px",
+                                    borderRadius: 999,
+                                    background: "rgba(56, 189, 248, 0.16)",
+                                    border: "1px solid rgba(56, 189, 248, 0.4)",
+                                    color: "#7dd3fc",
+                                  }}
+                                >
+                                  Glow
+                                </span>
+                              ) : null}
+                              {m.cardAnimatedBorder ? (
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    padding: "1px 6px",
+                                    borderRadius: 999,
+                                    background: "rgba(192, 132, 252, 0.16)",
+                                    border: "1px solid rgba(192, 132, 252, 0.4)",
+                                    color: "#e9d5ff",
+                                  }}
+                                >
+                                  ไฟวิ่ง
+                                </span>
+                              ) : null}
                             </div>
-                          )}
-                        </div>
-                        <button
-                          className="btn secondary"
-                          onClick={() => {
-                            setCustomBadgeName("");
-                            setCustomBadgeUrl("");
-                            setMemberForm(clone(m));
-                          }}
-                        >
-                          แก้ไข
-                        </button>
-                        <button
-                          className="btn danger"
-                          onClick={async () => {
-                            if (confirm(`ลบ ${m.name}?`)) {
-                              const nextData = {
-                                ...data,
-                                members: data.members.filter(
-                                  (a: any) => a.id !== m.id
-                                ),
-                              };
-                              setData(nextData);
-                              await persistData(
-                                nextData,
-                                `ลบ ${m.name} และอัปเดตหน้าเว็บแล้ว`
-                              );
-                            }
-                          }}
-                        >
-                          ลบ
-                        </button>
-                      </article>
-                    ))}
+                            <small>
+                              {m.title || "ไม่ระบุตำแหน่ง"} ·{" "}
+                              {data.categories.find(
+                                (c: any) => c.id === m.categoryId
+                              )?.name || "ไม่มีหมวด"}
+                              {m.bio?.trim() ? ` · “${m.bio.trim()}”` : ""}
+                            </small>
+                            {(m.socials ?? []).filter((s: any) => s.url).length >
+                              0 && (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  gap: 6,
+                                  marginTop: 6,
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                {(m.socials ?? [])
+                                  .filter((s: any) => s.url)
+                                  .map((s: any, idx: number) => (
+                                    <span
+                                      key={idx}
+                                      title={s.platform}
+                                      style={{
+                                        width: 24,
+                                        height: 24,
+                                        borderRadius: "50%",
+                                        background: useBrandColors
+                                          ? socialBg(
+                                              s.platform,
+                                              s.url,
+                                              activeGradient
+                                            )
+                                          : activeGradient,
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        color: "#fff",
+                                      }}
+                                    >
+                                      <SocialIcon
+                                        platform={s.platform}
+                                        url={s.url}
+                                      />
+                                    </span>
+                                  ))}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* ปุ่มเลื่อนลำดับขึ้น-ลง */}
+                          <div
+                            style={{
+                              display: "inline-flex",
+                              gap: 4,
+                              alignItems: "center",
+                            }}
+                          >
+                            <button
+                              type="button"
+                              className="btn secondary"
+                              title="เลื่อนขึ้น"
+                              disabled={busy || posInCat <= 0}
+                              onClick={() => moveMember(m.id, "up")}
+                              style={{ padding: "6px 9px" }}
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              className="btn secondary"
+                              title="เลื่อนลง"
+                              disabled={
+                                busy ||
+                                posInCat < 0 ||
+                                posInCat >= sameCatMembers.length - 1
+                              }
+                              onClick={() => moveMember(m.id, "down")}
+                              style={{ padding: "6px 9px" }}
+                            >
+                              ↓
+                            </button>
+                          </div>
+
+                          <button
+                            className="btn secondary"
+                            onClick={() => {
+                              setCustomBadgeName("");
+                              setCustomBadgeUrl("");
+                              setMemberForm(clone(m));
+                            }}
+                          >
+                            แก้ไข
+                          </button>
+                          <button
+                            className="btn danger"
+                            onClick={async () => {
+                              if (confirm(`ลบ ${m.name}?`)) {
+                                const nextData = {
+                                  ...data,
+                                  members: data.members.filter(
+                                    (a: any) => a.id !== m.id
+                                  ),
+                                };
+                                setData(nextData);
+                                await persistData(
+                                  nextData,
+                                  `ลบ ${m.name} และอัปเดตหน้าเว็บแล้ว`
+                                );
+                              }
+                            }}
+                          >
+                            ลบ
+                          </button>
+                        </article>
+                      );
+                    })}
                   </div>
                 </>
               )}
@@ -1598,7 +1781,7 @@ export default function AdminPanel() {
                 </button>
               </div>
 
-              {/* ตัวอย่างการ์ดสด (สีการ์ด + แบนเนอร์ + รูปโปรไฟล์ + กรอบ + สถานะ + ชื่อ + ตรา + ตำแหน่ง) */}
+              {/* ตัวอย่างการ์ดสด */}
               <div
                 style={{
                   display: "flex",
@@ -1608,7 +1791,13 @@ export default function AdminPanel() {
                   padding: "0 12px 16px",
                   borderRadius: 16,
                   background: previewCardBg,
-                  border: `1px solid ${previewCardBorder}`,
+                  border: `1.5px solid ${previewCardBorder}`,
+                  boxShadow: memberForm.cardGlow
+                    ? `0 0 20px ${previewEffectColor}77`
+                    : undefined,
+                  animation: memberForm.cardGlow
+                    ? "adminPreviewGlow 2.8s ease-in-out infinite"
+                    : undefined,
                   overflow: "hidden",
                 }}
               >
@@ -1734,6 +1923,41 @@ export default function AdminPanel() {
                 >
                   {memberForm.title || "ตำแหน่ง / ยศ"}
                 </div>
+                {memberForm.bio?.trim() ? (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      padding: "6px 12px",
+                      borderRadius: 10,
+                      background: "rgba(0,0,0,0.32)",
+                      border: "1px solid rgba(255,255,255,0.1)",
+                      fontSize: 11,
+                      color: "#e2e8f0",
+                      maxWidth: 280,
+                      textAlign: "center",
+                      whiteSpace: "pre-line",
+                    }}
+                  >
+                    {memberForm.bio.trim()}
+                  </div>
+                ) : null}
+                {(memberForm.cardGlow || memberForm.cardAnimatedBorder) && (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      fontSize: 10,
+                      color: "#93c5fd",
+                    }}
+                  >
+                    เอฟเฟกต์ที่เปิด:{" "}
+                    {[
+                      memberForm.cardGlow ? "แสงเรืองรอบการ์ด" : "",
+                      memberForm.cardAnimatedBorder ? "เส้นขอบไฟวิ่ง" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" + ")}
+                  </div>
+                )}
               </div>
 
               <div className="form-grid">
@@ -1759,7 +1983,34 @@ export default function AdminPanel() {
                   />
                 </label>
 
-                {/* ส่วนปรับสีพื้นหลังการ์ดแยกสมาชิก (สีเดียว / ไล่สี 2 สี) */}
+                {/* ช่องใส่คำคม / Bio ประจำตัว (แสดงตอนกดดูการ์ด) */}
+                <label className="field full">
+                  <span>💬 คำคม / Bio ประจำตัว (แสดงตอนกดเปิดดูการ์ด)</span>
+                  <textarea
+                    rows={2}
+                    value={memberForm.bio || ""}
+                    placeholder="เช่น ไม่พูดเยอะ เจ็บคอ / ยินดีต้อนรับสู่ RUSSIA..."
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: 10,
+                      border: "1px solid rgba(255,255,255,0.14)",
+                      background: "rgba(0,0,0,0.28)",
+                      color: "#fff",
+                      fontFamily: "inherit",
+                      fontSize: 13,
+                      resize: "vertical",
+                    }}
+                    onChange={(e) =>
+                      setMemberForm((m: any) => ({
+                        ...m,
+                        bio: e.target.value,
+                      }))
+                    }
+                  />
+                </label>
+
+                {/* ส่วนปรับสีพื้นหลังการ์ดแยกสมาชิก + เอฟเฟกต์ Neon Glow & เส้นขอบไฟวิ่ง */}
                 <div
                   className="field full"
                   style={{
@@ -1780,11 +2031,14 @@ export default function AdminPanel() {
                     }}
                   >
                     <span style={{ fontWeight: 700 }}>
-                      🎨 สีการ์ดเฉพาะคนนี้ (สีเดียว หรือ ไล่สี 2 สี)
+                      🎨 สีการ์ด & เอฟเฟกต์พิเศษเฉพาะคนนี้
                     </span>
                     {memberForm.cardColor ||
                     memberForm.cardColor2 ||
-                    memberForm.cardBorderColor ? (
+                    memberForm.cardBorderColor ||
+                    memberForm.cardGlow ||
+                    memberForm.cardAnimatedBorder ||
+                    memberForm.cardEffectColor ? (
                       <button
                         type="button"
                         className="btn secondary"
@@ -1795,10 +2049,13 @@ export default function AdminPanel() {
                             cardColor: "",
                             cardColor2: "",
                             cardBorderColor: "",
+                            cardGlow: false,
+                            cardAnimatedBorder: false,
+                            cardEffectColor: "",
                           }))
                         }
                       >
-                        รีเซ็ตเป็นสีการ์ดหลักของเว็บ
+                        รีเซ็ตสีและเอฟเฟกต์การ์ด
                       </button>
                     ) : null}
                   </div>
@@ -1858,7 +2115,7 @@ export default function AdminPanel() {
                     })}
                   </div>
 
-                  <div className="form-grid">
+                  <div className="form-grid" style={{ marginBottom: 10 }}>
                     <label className="field color-field">
                       <span>สีการ์ด สีที่ 1</span>
                       <div>
@@ -1970,6 +2227,82 @@ export default function AdminPanel() {
                       </div>
                     </label>
                   </div>
+
+                  {/* ตัวเลือกเอฟเฟกต์พิเศษบนการ์ด */}
+                  <div
+                    style={{
+                      padding: 10,
+                      borderRadius: 10,
+                      background: "rgba(0, 0, 0, 0.25)",
+                      border: "1px solid rgba(255,255,255,0.08)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 8,
+                    }}
+                  >
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "#e2e8f0" }}>
+                      ✨ เอฟเฟกต์พิเศษรอบการ์ด
+                    </span>
+                    <label className="check-row" style={{ margin: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={!!memberForm.cardGlow}
+                        onChange={(e) =>
+                          setMemberForm((m: any) => ({
+                            ...m,
+                            cardGlow: e.target.checked,
+                          }))
+                        }
+                      />{" "}
+                      เปิดแสงเรืองรอบการ์ด (Neon Glow)
+                    </label>
+                    <label className="check-row" style={{ margin: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={!!memberForm.cardAnimatedBorder}
+                        onChange={(e) =>
+                          setMemberForm((m: any) => ({
+                            ...m,
+                            cardAnimatedBorder: e.target.checked,
+                          }))
+                        }
+                      />{" "}
+                      เปิดเส้นขอบไฟวิ่งรอบการ์ด (Animated Border)
+                    </label>
+                    {(memberForm.cardGlow || memberForm.cardAnimatedBorder) && (
+                      <label className="field color-field" style={{ marginTop: 4 }}>
+                        <span>สีแสงเรือง / สีเส้นขอบไฟวิ่ง</span>
+                        <div>
+                          <input
+                            type="color"
+                            value={
+                              /^#[0-9a-f]{6}$/i.test(
+                                memberForm.cardEffectColor || ""
+                              )
+                                ? memberForm.cardEffectColor
+                                : previewEffectColor
+                            }
+                            onChange={(e) =>
+                              setMemberForm((m: any) => ({
+                                ...m,
+                                cardEffectColor: e.target.value,
+                              }))
+                            }
+                          />
+                          <input
+                            value={memberForm.cardEffectColor || ""}
+                            placeholder="ว่าง = ใช้สีเดียวกับการ์ด/ธีม"
+                            onChange={(e) =>
+                              setMemberForm((m: any) => ({
+                                ...m,
+                                cardEffectColor: e.target.value,
+                              }))
+                            }
+                          />
+                        </div>
+                      </label>
+                    )}
+                  </div>
                 </div>
 
                 {/* ส่วนตั้งค่าสถานะออนไลน์แบบ Discord / แว่น VR / คัตตอมเอง + ปรับขนาดความใหญ่ */}
@@ -2063,7 +2396,6 @@ export default function AdminPanel() {
                         borderTop: "1px solid rgba(255,255,255,0.08)",
                       }}
                     >
-                      {/* ปรับขนาดความใหญ่ของไอคอนสถานะ */}
                       <div
                         style={{
                           padding: 8,
@@ -2237,7 +2569,7 @@ export default function AdminPanel() {
                   ) : null}
                 </div>
 
-                {/* ส่วนตั้งค่าแบนเนอร์สมาชิกแยกแต่ละคน (รองรับ GIF) */}
+                {/* ส่วนตั้งค่าแบนเนอร์สมาชิกแยกแต่ละคน */}
                 <div
                   className="field full"
                   style={{
