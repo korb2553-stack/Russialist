@@ -979,7 +979,13 @@ export default function PetVisual({
       viewBox="0 0 64 64"
       width={size}
       height={size}
-      className="drop-shadow-md select-none pointer-events-none overflow-visible"
+      style={{
+        filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.45))',
+        userSelect: 'none',
+        pointerEvents: 'none',
+        overflow: 'visible',
+        display: 'block',
+      }}
     >
       {renderAnimalBody(animal, color)}
       {renderOutfitLayer(outfit)}
