@@ -146,39 +146,12 @@ function resolveMemberPets(m: any): MemberPetConfig[] {
     });
   }
 
-  return rawList
-    .filter((item) => item && item.enabled !== false)
-    .map((item, idx) => {
-      const hasAnyData = Boolean(
-        item.name ||
-          item.species ||
-          item.type ||
-          item.imageUrl ||
-          item.outfit ||
-          item.outfitUrl
-      );
-      if (!hasAnyData) return null;
-
-      const species = normalizePetSpecies(item.species || item.type);
-      const outfit = normalizePetOutfit(item.outfit || item.costume);
-      const rawLevel = Number(item.level ?? 1);
-
-      return {
-        id: String(item.id || `pet-${idx}`),
-        name: (item.name || "").trim() || PET_SPECIES_LABELS[species],
-        species,
-        outfit,
-        outfitColor: (item.outfitColor || "").trim() || undefined,
-        outfitUrl: (item.outfitUrl || "").trim() || undefined,
-        imageUrl: (item.imageUrl || item.iconUrl || "").trim() || undefined,
-        level: Number.isFinite(rawLevel) && rawLevel > 0 ? rawLevel : 1,
-        mood: (item.mood || "ร่าเริง").trim(),
-        canClimb: item.canClimb !== false,
-        climbSide: item.climbSide === "left" ? "left" : "right",
-      } satisfies MemberPetConfig;
-    })
-    .filter((x): x is MemberPetConfig => Boolean(x));
-}
+return rawList
+  .filter((item) => item && item.enabled !== false)
+  .map((item, idx) => {
+    // ...
+  })
+  .filter((pet): pet is MemberPetConfig => pet !== null);
 
 function PetOutfitOverlay({
   outfit,
