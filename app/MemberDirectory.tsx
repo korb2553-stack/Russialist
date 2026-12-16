@@ -146,12 +146,34 @@ function resolveMemberPets(m: any): MemberPetConfig[] {
     });
   }
 
-return rawList
-  .filter((item) => item && item.enabled !== false)
-  .map((item, idx) => {
-    // ...
-  })
-  .filter((pet): pet is MemberPetConfig => pet !== null);
+  return rawList
+    .filter((item) => item && item.enabled !== false)
+    .map((item, idx): MemberPetConfig | null => {
+      const hasAnyData = Boolean(
+        item?.name ||
+          item?.species ||
+          item?.type ||
+          item?.imageUrl ||
+          item?.outfit
+      );
+      if (!hasAnyData) return null;
+
+      return {
+        id: String(item?.id ?? `pet-${idx}`),
+        name: String(item?.name || "คู่ใจ").trim(),
+        species: normalizePetSpecies(item?.species || item?.type),
+        outfit: normalizePetOutfit(item?.outfit),
+        outfitColor: item?.outfitColor || undefined,
+        outfitUrl: item?.outfitUrl || undefined,
+        imageUrl: item?.imageUrl || undefined,
+        level: Math.max(1, Number(item?.level) || 1),
+        mood: String(item?.mood || "ร่าเริง").trim(),
+        canClimb: item?.canClimb !== false,
+        climbSide: item?.climbSide === "left" ? "left" : "right",
+      };
+    })
+    .filter((pet): pet is MemberPetConfig => pet !== null);
+}
 
 function PetOutfitOverlay({
   outfit,
@@ -2227,7 +2249,7 @@ function DiscordDecoration({ preset }: { preset?: string }) {
         <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
           <circle cx="60" cy="60" r="49" fill="none" stroke="#e11d48" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px #be123c)" }} />
           <path d="M30 24 C18 14, 20 2, 32 6 C28 12, 33 17, 38 20 Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1" />
-          <path d="M90 24 C102 14, 100 2, 88 6 C92 12, 87 17, 82 20 Z" fill="#e11d48" stroke="#fda4af" stroke-width="1" />
+          <path d="M90 24 C102 14, 100 2, 88 6 C92 12, 87 17, 82 20 Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1" />
           <path d="M84 102 Q98 114 108 104 L112 108 L106 98 L98 103 Z" fill="#e11d48" />
         </svg>
       );
@@ -2245,9 +2267,9 @@ function DiscordDecoration({ preset }: { preset?: string }) {
       return (
         <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
           <circle cx="60" cy="60" r="49" fill="none" stroke="#f472b6" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px #ec4899)" }} />
-          <polygon points="24,28 22,4 44,18" fill="#1f2937" stroke="#f472b6" stroke-width="2.5" strokeLinejoin="round" />
+          <polygon points="24,28 22,4 44,18" fill="#1f2937" stroke="#f472b6" strokeWidth="2.5" strokeLinejoin="round" />
           <polygon points="27,24 26,10 39,18" fill="#f9a8d4" />
-          <polygon points="96,28 98,4 76,18" fill="#1f2937" stroke="#f472b6" stroke-width="2.5" strokeLinejoin="round" />
+          <polygon points="96,28 98,4 76,18" fill="#1f2937" stroke="#f472b6" strokeWidth="2.5" strokeLinejoin="round" />
           <polygon points="93,24 94,10 81,18" fill="#f9a8d4" />
         </svg>
       );
