@@ -14,7 +14,7 @@ type CapturedBadge = {
 type AmbientEffectMode = "embers" | "snow" | "sakura" | "none";
 type StatusFilterMode = "all" | "online" | "playing";
 
-type PetPreset =
+type PetSpecies =
   | "cat"
   | "dog"
   | "dragon"
@@ -22,21 +22,40 @@ type PetPreset =
   | "rabbit"
   | "slime"
   | "ghost"
-  | "robot";
+  | "robot"
+  | "panda"
+  | "penguin"
+  | "bear"
+  | "owl";
 
-interface ResolvedPet {
-  hasExplicit: boolean;
+type PetOutfit =
+  | "none"
+  | "crown"
+  | "wizard"
+  | "sunglasses"
+  | "scarf"
+  | "headphones"
+  | "angel-wings"
+  | "devil-wings"
+  | "ninja";
+
+interface MemberPetConfig {
+  id: string;
   name: string;
-  preset: PetPreset;
-  imageUrl: string;
-  baseLevel: number;
+  species: PetSpecies;
+  outfit: PetOutfit;
+  outfitColor?: string;
+  outfitUrl?: string;
+  imageUrl?: string;
+  level: number;
   mood: string;
+  canClimb: boolean;
+  climbSide: "left" | "right";
 }
 
 const LIKES_STORAGE_KEY = "rl_member_likes_v1";
-const PET_STORAGE_KEY = "rl_member_pet_stats_v1";
 
-const PET_PRESET_LABELS: Record<PetPreset, string> = {
+const PET_SPECIES_LABELS: Record<PetSpecies, string> = {
   cat: "แมวเหมียว",
   dog: "น้องหมา",
   dragon: "มังกรจิ๋ว",
@@ -45,20 +64,25 @@ const PET_PRESET_LABELS: Record<PetPreset, string> = {
   slime: "สไลม์",
   ghost: "ภูตน้อย",
   robot: "บอทจิ๋ว",
+  panda: "แพนด้า",
+  penguin: "เพนกวิน",
+  bear: "น้องหมี",
+  owl: "นกฮูก",
 };
 
-const ALL_PET_PRESETS: PetPreset[] = [
-  "cat",
-  "dog",
-  "dragon",
-  "fox",
-  "rabbit",
-  "slime",
-  "ghost",
-  "robot",
-];
+const PET_OUTFIT_LABELS: Record<PetOutfit, string> = {
+  none: "ชุดปกติ",
+  crown: "มงกุฎราชา",
+  wizard: "หมวกพ่อมด",
+  sunglasses: "แว่นดำสุดเท่",
+  scarf: "ผ้าพันคอ",
+  headphones: "หูฟังเกมมิ่ง",
+  "angel-wings": "ปีกนางฟ้า",
+  "devil-wings": "ปีกปีศาจ",
+  ninja: "ผ้าคาดหัวนินจา",
+};
 
-function normalizePetPreset(raw?: string): PetPreset {
+function normalizePetSpecies(raw?: string): PetSpecies {
   const key = (raw || "").toLowerCase().trim();
   if (key.includes("dog") || key.includes("หมา") || key.includes("สุนัข"))
     return "dog";
@@ -71,449 +95,506 @@ function normalizePetPreset(raw?: string): PetPreset {
     return "ghost";
   if (key.includes("robot") || key.includes("bot") || key.includes("หุ่น"))
     return "robot";
+  if (key.includes("panda") || key.includes("แพนด้า")) return "panda";
+  if (key.includes("penguin") || key.includes("เพนกวิน")) return "penguin";
+  if (key.includes("bear") || key.includes("หมี")) return "bear";
+  if (key.includes("owl") || key.includes("นกฮูก")) return "owl";
   return "cat";
 }
 
-function resolveMemberPet(m: any): ResolvedPet {
-  const petObj = m?.pet && typeof m.pet === "object" ? m.pet : null;
-
-  const rawName = (petObj?.name ?? m?.petName ?? "").toString().trim();
-
-  const rawType = (
-    petObj?.type ??
-    petObj?.species ??
-    petObj?.preset ??
-    m?.petType ??
-    m?.petPreset ??
-    ""
-  )
-    .toString()
-    .trim();
-
-  const rawImage = (
-    petObj?.imageUrl ??
-    petObj?.iconUrl ??
-    petObj?.avatarUrl ??
-    m?.petImageUrl ??
-    m?.petUrl ??
-    ""
-  )
-    .toString()
-    .trim();
-
-  const rawLevel = Number(petObj?.level ?? m?.petLevel ?? 1);
-  const rawMood = (petObj?.mood ?? m?.petMood ?? "ร่าเริง")
-    .toString()
-    .trim();
-
-  const hasExplicit = Boolean(rawName || rawType || rawImage);
-  const preset = normalizePetPreset(rawType || rawName);
-
-  return {
-    hasExplicit,
-    name: rawName || PET_PRESET_LABELS[preset],
-    preset,
-    imageUrl: rawImage,
-    baseLevel: Number.isFinite(rawLevel) && rawLevel > 0 ? rawLevel : 1,
-    mood: rawMood || "ร่าเริง",
-  };
+function normalizePetOutfit(raw?: string): PetOutfit {
+  const key = (raw || "").toLowerCase().trim();
+  if (!key || key === "none" || key === "ไม่มี") return "none";
+  if (key.includes("crown") || key.includes("มงกุฎ")) return "crown";
+  if (key.includes("wizard") || key.includes("hat") || key.includes("พ่อมด"))
+    return "wizard";
+  if (key.includes("glass") || key.includes("แว่น")) return "sunglasses";
+  if (key.includes("scarf") || key.includes("ผ้าพันคอ")) return "scarf";
+  if (key.includes("headphone") || key.includes("หูฟัง")) return "headphones";
+  if (key.includes("angel") || key.includes("นางฟ้า")) return "angel-wings";
+  if (key.includes("devil") || key.includes("ปีศาจ")) return "devil-wings";
+  if (key.includes("ninja") || key.includes("นินจา")) return "ninja";
+  return "none";
 }
 
-function PetArtwork({
-  preset,
-  imageUrl,
-  size = 34,
-}: {
-  preset: PetPreset;
-  imageUrl?: string;
-  size?: number;
-}) {
-  const [imgFailed, setImgFailed] = useState(false);
+function resolveMemberPets(m: any): MemberPetConfig[] {
+  if (m?.petEnabled === false) return [];
 
-  if (imageUrl && !imgFailed) {
+  const rawList: any[] = [];
+  if (Array.isArray(m?.pets) && m.pets.length > 0) {
+    rawList.push(...m.pets);
+  } else if (m?.pet && typeof m.pet === "object") {
+    rawList.push(m.pet);
+  } else if (
+    m?.petName ||
+    m?.petType ||
+    m?.petSpecies ||
+    m?.petImageUrl ||
+    m?.petOutfit
+  ) {
+    rawList.push({
+      name: m.petName,
+      species: m.petType || m.petSpecies,
+      outfit: m.petOutfit,
+      outfitColor: m.petOutfitColor,
+      outfitUrl: m.petOutfitUrl,
+      imageUrl: m.petImageUrl,
+      level: m.petLevel,
+      mood: m.petMood,
+      canClimb: m.petCanClimb,
+      climbSide: m.petClimbSide,
+    });
+  }
+
+  return rawList
+    .filter((item) => item && item.enabled !== false)
+    .map((item, idx) => {
+      const hasAnyData = Boolean(
+        item.name ||
+          item.species ||
+          item.type ||
+          item.imageUrl ||
+          item.outfit ||
+          item.outfitUrl
+      );
+      if (!hasAnyData) return null;
+
+      const species = normalizePetSpecies(item.species || item.type);
+      const outfit = normalizePetOutfit(item.outfit || item.costume);
+      const rawLevel = Number(item.level ?? 1);
+
+      return {
+        id: String(item.id || `pet-${idx}`),
+        name: (item.name || "").trim() || PET_SPECIES_LABELS[species],
+        species,
+        outfit,
+        outfitColor: (item.outfitColor || "").trim() || undefined,
+        outfitUrl: (item.outfitUrl || "").trim() || undefined,
+        imageUrl: (item.imageUrl || item.iconUrl || "").trim() || undefined,
+        level: Number.isFinite(rawLevel) && rawLevel > 0 ? rawLevel : 1,
+        mood: (item.mood || "ร่าเริง").trim(),
+        canClimb: item.canClimb !== false,
+        climbSide: item.climbSide === "left" ? "left" : "right",
+      } satisfies MemberPetConfig;
+    })
+    .filter((x): x is MemberPetConfig => Boolean(x));
+}
+
+function PetOutfitOverlay({
+  outfit,
+  outfitColor,
+  outfitUrl,
+}: {
+  outfit: PetOutfit;
+  outfitColor?: string;
+  outfitUrl?: string;
+}) {
+  if (outfitUrl) {
     return (
       <img
-        src={imageUrl}
-        alt={preset}
+        src={outfitUrl}
+        alt=""
+        aria-hidden="true"
         referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
         style={{
-          width: size,
-          height: size,
-          borderRadius: "50%",
-          objectFit: "cover",
-          display: "block",
-          flexShrink: 0,
+          position: "absolute",
+          inset: "-14%",
+          width: "128%",
+          height: "128%",
+          objectFit: "contain",
+          pointerEvents: "none",
         }}
       />
     );
   }
 
+  if (outfit === "none") return null;
+
+  const mainCol = outfitColor || "#ef4444";
+
   return (
     <svg
-      width={size}
-      height={size}
       viewBox="0 0 64 64"
-      style={{ display: "block", flexShrink: 0, overflow: "visible" }}
+      style={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        overflow: "visible",
+        pointerEvents: "none",
+      }}
     >
-      {preset === "cat" && (
+      {outfit === "angel-wings" && (
         <g>
-          <polygon points="14,26 16,8 29,20" fill="#f59e0b" />
-          <polygon points="50,26 48,8 35,20" fill="#f59e0b" />
-          <polygon points="17,24 18,13 26,20" fill="#fbcfe8" />
-          <polygon points="47,24 46,13 38,20" fill="#fbcfe8" />
-          <circle cx="32" cy="36" r="20" fill="#fbbf24" />
-          <circle cx="25" cy="34" r="2.8" fill="#1e293b" />
-          <circle cx="39" cy="34" r="2.8" fill="#1e293b" />
-          <circle cx="26" cy="33" r="1" fill="#ffffff" />
-          <circle cx="40" cy="33" r="1" fill="#ffffff" />
-          <polygon points="30,39 34,39 32,41.5" fill="#fb7185" />
           <path
-            d="M27 43 Q32 47 37 43"
-            fill="none"
-            stroke="#1e293b"
-            strokeWidth="2"
-            strokeLinecap="round"
+            d="M14 34 C-2 24, 0 10, 16 20 C8 25, 10 31, 14 34 Z"
+            fill="#ffffff"
+            stroke="#bae6fd"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M50 34 C66 24, 64 10, 48 20 C56 25, 54 31, 50 34 Z"
+            fill="#ffffff"
+            stroke="#bae6fd"
+            strokeWidth="1.5"
           />
         </g>
       )}
 
-      {preset === "dog" && (
+      {outfit === "devil-wings" && (
         <g>
-          <ellipse
-            cx="14"
-            cy="34"
-            rx="6"
-            ry="13"
-            transform="rotate(14 14 34)"
-            fill="#92400e"
-          />
-          <ellipse
-            cx="50"
-            cy="34"
-            rx="6"
-            ry="13"
-            transform="rotate(-14 50 34)"
-            fill="#92400e"
-          />
-          <circle cx="32" cy="36" r="20" fill="#d97706" />
-          <ellipse cx="32" cy="41" rx="10" ry="8" fill="#fef3c7" />
-          <circle cx="25" cy="33" r="2.8" fill="#1e293b" />
-          <circle cx="39" cy="33" r="2.8" fill="#1e293b" />
-          <ellipse cx="32" cy="38.5" rx="3.4" ry="2.4" fill="#1e293b" />
           <path
-            d="M28 43 Q32 47 36 43"
-            fill="none"
-            stroke="#1e293b"
-            strokeWidth="2"
-            strokeLinecap="round"
+            d="M14 34 L-2 20 L6 33 L2 39 L14 40 Z"
+            fill="#991b1b"
+            stroke="#ef4444"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M50 34 L66 20 L58 33 L62 39 L50 40 Z"
+            fill="#991b1b"
+            stroke="#ef4444"
+            strokeWidth="1.2"
           />
         </g>
       )}
 
-      {preset === "dragon" && (
+      {outfit === "crown" && (
         <g>
-          <polygon points="18,22 12,8 25,17" fill="#fde047" />
-          <polygon points="46,22 52,8 39,17" fill="#fde047" />
-          <path d="M12 36 L3 28 L9 43 Z" fill="#ef4444" />
-          <path d="M52 36 L61 28 L55 43 Z" fill="#ef4444" />
-          <circle cx="32" cy="36" r="20" fill="#dc2626" />
-          <circle cx="25" cy="34" r="3" fill="#fef08a" />
-          <circle cx="39" cy="34" r="3" fill="#fef08a" />
-          <circle cx="25" cy="34" r="1.4" fill="#090a0f" />
-          <circle cx="39" cy="34" r="1.4" fill="#090a0f" />
-          <path
-            d="M25 44 L29 41 L32 44 L35 41 L39 44"
-            fill="none"
+          <polygon
+            points="19,17 23,5 32,12 41,5 45,17"
+            fill="#fbbf24"
             stroke="#fef08a"
-            strokeWidth="2"
-            strokeLinecap="round"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <circle cx="32" cy="11" r="1.8" fill="#ef4444" />
+        </g>
+      )}
+
+      {outfit === "wizard" && (
+        <g>
+          <ellipse cx="32" cy="18" rx="22" ry="4.5" fill={outfitColor || "#4f46e5"} />
+          <polygon
+            points="18,18 33,-2 45,18"
+            fill={outfitColor || "#6366f1"}
+            stroke="#c7d2fe"
+            strokeWidth="1.2"
+          />
+          <polygon points="31,7 33,10 36,10 34,12 35,15 32,13 29,15 30,12 28,10 31,10" fill="#fde047" />
+        </g>
+      )}
+
+      {outfit === "sunglasses" && (
+        <g>
+          <rect x="16" y="30" width="13" height="8" rx="2.5" fill="#090a0f" stroke="#38bdf8" strokeWidth="1.2" />
+          <rect x="35" y="30" width="13" height="8" rx="2.5" fill="#090a0f" stroke="#38bdf8" strokeWidth="1.2" />
+          <line x1="29" y1="33" x2="35" y2="33" stroke="#38bdf8" strokeWidth="2" />
+          <line x1="19" y1="32" x2="23" y2="36" stroke="#ffffff" strokeWidth="1.2" opacity="0.65" />
+          <line x1="38" y1="32" x2="42" y2="36" stroke="#ffffff" strokeWidth="1.2" opacity="0.65" />
+        </g>
+      )}
+
+      {outfit === "scarf" && (
+        <g>
+          <path
+            d="M14 48 Q32 55 50 48 L48 55 Q32 61 16 55 Z"
+            fill={mainCol}
+          />
+          <path
+            d="M36 52 L43 52 L45 64 L37 64 Z"
+            fill={mainCol}
+            stroke="rgba(0,0,0,0.25)"
+            strokeWidth="1"
           />
         </g>
       )}
 
-      {preset === "fox" && (
-        <g>
-          <polygon points="13,28 14,7 29,19" fill="#ea580c" />
-          <polygon points="51,28 50,7 35,19" fill="#ea580c" />
-          <circle cx="32" cy="36" r="20" fill="#f97316" />
-          <path
-            d="M13 38 Q22 54 32 55 Q42 54 51 38 Q40 43 32 39 Q24 43 13 38 Z"
-            fill="#fff7ed"
-          />
-          <circle cx="25" cy="34" r="2.7" fill="#1e293b" />
-          <circle cx="39" cy="34" r="2.7" fill="#1e293b" />
-          <circle cx="32" cy="41" r="2.6" fill="#1e293b" />
-        </g>
-      )}
-
-      {preset === "rabbit" && (
-        <g>
-          <ellipse cx="23" cy="16" rx="5.5" ry="15" fill="#f8fafc" />
-          <ellipse cx="41" cy="16" rx="5.5" ry="15" fill="#f8fafc" />
-          <ellipse cx="23" cy="16" rx="2.8" ry="11" fill="#fbcfe8" />
-          <ellipse cx="41" cy="16" rx="2.8" ry="11" fill="#fbcfe8" />
-          <circle cx="32" cy="38" r="19" fill="#ffffff" />
-          <circle cx="25" cy="36" r="2.6" fill="#be185d" />
-          <circle cx="39" cy="36" r="2.6" fill="#be185d" />
-          <circle cx="32" cy="41" r="2.2" fill="#f472b6" />
-        </g>
-      )}
-
-      {preset === "slime" && (
+      {outfit === "headphones" && (
         <g>
           <path
-            d="M12 44 C12 24, 22 16, 32 16 C42 16, 52 24, 52 44 C52 52, 44 55, 32 55 C20 55, 12 52, 12 44 Z"
-            fill="#38bdf8"
-          />
-          <ellipse
-            cx="24"
-            cy="25"
-            rx="5"
-            ry="2.5"
-            transform="rotate(-25 24 25)"
-            fill="#bae6fd"
-          />
-          <circle cx="25" cy="38" r="2.8" fill="#0f172a" />
-          <circle cx="39" cy="38" r="2.8" fill="#0f172a" />
-          <path
-            d="M28 43 Q32 47 36 43"
+            d="M12 34 C12 16, 52 16, 52 34"
             fill="none"
-            stroke="#0f172a"
-            strokeWidth="2.2"
-            strokeLinecap="round"
+            stroke="#334155"
+            strokeWidth="4"
           />
+          <rect x="7" y="28" width="7" height="14" rx="3.5" fill={outfitColor || "#22d3ee"} />
+          <rect x="50" y="28" width="7" height="14" rx="3.5" fill={outfitColor || "#22d3ee"} />
         </g>
       )}
 
-      {preset === "ghost" && (
+      {outfit === "ninja" && (
         <g>
-          <path
-            d="M15 34 C15 20, 22 13, 32 13 C42 13, 49 20, 49 34 L49 52 L42 47 L36 53 L32 47 L28 53 L22 47 L15 52 Z"
-            fill="#e2e8f0"
-          />
-          <circle cx="26" cy="31" r="3" fill="#0f172a" />
-          <circle cx="38" cy="31" r="3" fill="#0f172a" />
-          <ellipse cx="32" cy="38" rx="3" ry="3.8" fill="#64748b" />
-        </g>
-      )}
-
-      {preset === "robot" && (
-        <g>
-          <line
-            x1="32"
-            y1="8"
-            x2="32"
-            y2="17"
-            stroke="#94a3b8"
-            strokeWidth="3"
-          />
-          <circle cx="32" cy="7" r="3.5" fill="#38bdf8" />
-          <rect
-            x="13"
-            y="17"
-            width="38"
-            height="34"
-            rx="10"
-            fill="#334155"
-            stroke="#94a3b8"
-            strokeWidth="2"
-          />
-          <rect x="19" y="25" width="26" height="14" rx="5" fill="#0f172a" />
-          <circle cx="26" cy="32" r="3" fill="#22d3ee" />
-          <circle cx="38" cy="32" r="3" fill="#22d3ee" />
-          <line
-            x1="25"
-            y1="44"
-            x2="39"
-            y2="44"
-            stroke="#38bdf8"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
+          <rect x="13" y="21" width="38" height="6" rx="2" fill={outfitColor || "#1e293b"} />
+          <rect x="23" y="20" width="18" height="8" rx="2" fill="#cbd5e1" />
+          <path d="M51 23 L61 19 L59 25 L62 29 L51 26 Z" fill={outfitColor || "#1e293b"} />
         </g>
       )}
     </svg>
   );
 }
 
-function usePetProgress(memberKey: string, baseLevel: number) {
-  const [xp, setXp] = useState(0);
-  const [adoptedPreset, setAdoptedPreset] = useState<PetPreset | null>(null);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !memberKey) return;
-    try {
-      const raw = window.localStorage.getItem(PET_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      const entry = parsed?.[memberKey];
-      if (entry) {
-        if (typeof entry.xp === "number") setXp(entry.xp);
-        if (entry.adoptedPreset) setAdoptedPreset(entry.adoptedPreset);
-      }
-    } catch {
-      // ignore storage error
-    }
-  }, [memberKey]);
-
-  function saveEntry(nextXp: number, nextPreset: PetPreset | null) {
-    if (typeof window === "undefined" || !memberKey) return;
-    try {
-      const raw = window.localStorage.getItem(PET_STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : {};
-      parsed[memberKey] = { xp: nextXp, adoptedPreset: nextPreset };
-      window.localStorage.setItem(PET_STORAGE_KEY, JSON.stringify(parsed));
-    } catch {
-      // ignore storage error
-    }
-  }
-
-  function addXp(amount: number) {
-    const next = xp + amount;
-    setXp(next);
-    saveEntry(next, adoptedPreset);
-  }
-
-  function adopt(preset: PetPreset) {
-    setAdoptedPreset(preset);
-    saveEntry(xp, preset);
-  }
-
-  const level = baseLevel + Math.floor(xp / 100);
-  const currentExp = xp % 100;
-
-  return { level, currentExp, addXp, adoptedPreset, adopt };
-}
-
-function MemberPetBadge({
-  member,
-  primaryColor,
+function PetFigure({
+  pet,
+  size = 38,
 }: {
-  member: any;
-  primaryColor: string;
+  pet: MemberPetConfig;
+  size?: number;
 }) {
-  const pet = useMemo(() => resolveMemberPet(member), [member]);
-  const memberKey = String(member?._key || member?.id || member?.name || "");
-  const { level, adoptedPreset } = usePetProgress(memberKey, pet.baseLevel);
-
-  const activePreset = adoptedPreset || pet.preset;
-  const shouldShow = pet.hasExplicit || Boolean(adoptedPreset);
-
-  if (!shouldShow) return null;
+  const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <div className="rl-card-pet-pill" title={`สัตว์เลี้ยงคู่ใจ: ${pet.name}`}>
-      <span className="rl-card-pet-icon">
-        <PetArtwork
-          preset={activePreset}
-          imageUrl={adoptedPreset ? "" : pet.imageUrl}
-          size={20}
+    <div
+      style={{
+        position: "relative",
+        width: size,
+        height: size,
+        flexShrink: 0,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {pet.imageUrl && !imgFailed ? (
+        <img
+          src={pet.imageUrl}
+          alt={pet.name}
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          style={{
+            width: "100%",
+            height: "100%",
+            borderRadius: "50%",
+            objectFit: "cover",
+            display: "block",
+          }}
         />
-      </span>
-      <span
-        style={{
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {adoptedPreset ? PET_PRESET_LABELS[adoptedPreset] : pet.name}
-      </span>
-      <span
-        style={{
-          fontSize: 9.5,
-          padding: "1px 6px",
-          borderRadius: 999,
-          background: `${primaryColor}33`,
-          border: `1px solid ${primaryColor}77`,
-          color: "#ffffff",
-          flexShrink: 0,
-        }}
-      >
-        Lv.{level}
-      </span>
+      ) : (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 64 64"
+          style={{ display: "block", overflow: "visible" }}
+        >
+          {pet.species === "cat" && (
+            <g>
+              <polygon points="14,26 16,8 29,20" fill="#f59e0b" />
+              <polygon points="50,26 48,8 35,20" fill="#f59e0b" />
+              <polygon points="17,24 18,13 26,20" fill="#fbcfe8" />
+              <polygon points="47,24 46,13 38,20" fill="#fbcfe8" />
+              <circle cx="32" cy="36" r="20" fill="#fbbf24" />
+              <circle cx="25" cy="34" r="2.8" fill="#1e293b" />
+              <circle cx="39" cy="34" r="2.8" fill="#1e293b" />
+              <circle cx="26" cy="33" r="1" fill="#ffffff" />
+              <circle cx="40" cy="33" r="1" fill="#ffffff" />
+              <polygon points="30,39 34,39 32,41.5" fill="#fb7185" />
+              <path d="M27 43 Q32 47 37 43" fill="none" stroke="#1e293b" strokeWidth="2" strokeLinecap="round" />
+            </g>
+          )}
+
+          {pet.species === "dog" && (
+            <g>
+              <ellipse cx="14" cy="34" rx="6" ry="13" transform="rotate(14 14 34)" fill="#92400e" />
+              <ellipse cx="50" cy="34" rx="6" ry="13" transform="rotate(-14 50 34)" fill="#92400e" />
+              <circle cx="32" cy="36" r="20" fill="#d97706" />
+              <ellipse cx="32" cy="41" rx="10" ry="8" fill="#fef3c7" />
+              <circle cx="25" cy="33" r="2.8" fill="#1e293b" />
+              <circle cx="39" cy="33" r="2.8" fill="#1e293b" />
+              <ellipse cx="32" cy="38.5" rx="3.4" ry="2.4" fill="#1e293b" />
+              <path d="M28 43 Q32 47 36 43" fill="none" stroke="#1e293b" strokeWidth="2" strokeLinecap="round" />
+            </g>
+          )}
+
+          {pet.species === "dragon" && (
+            <g>
+              <polygon points="18,22 12,8 25,17" fill="#fde047" />
+              <polygon points="46,22 52,8 39,17" fill="#fde047" />
+              <path d="M12 36 L3 28 L9 43 Z" fill="#ef4444" />
+              <path d="M52 36 L61 28 L55 43 Z" fill="#ef4444" />
+              <circle cx="32" cy="36" r="20" fill="#dc2626" />
+              <circle cx="25" cy="34" r="3" fill="#fef08a" />
+              <circle cx="39" cy="34" r="3" fill="#fef08a" />
+              <circle cx="25" cy="34" r="1.4" fill="#090a0f" />
+              <circle cx="39" cy="34" r="1.4" fill="#090a0f" />
+              <path d="M25 44 L29 41 L32 44 L35 41 L39 44" fill="none" stroke="#fef08a" strokeWidth="2" strokeLinecap="round" />
+            </g>
+          )}
+
+          {pet.species === "fox" && (
+            <g>
+              <polygon points="13,28 14,7 29,19" fill="#ea580c" />
+              <polygon points="51,28 50,7 35,19" fill="#ea580c" />
+              <circle cx="32" cy="36" r="20" fill="#f97316" />
+              <path d="M13 38 Q22 54 32 55 Q42 54 51 38 Q40 43 32 39 Q24 43 13 38 Z" fill="#fff7ed" />
+              <circle cx="25" cy="34" r="2.7" fill="#1e293b" />
+              <circle cx="39" cy="34" r="2.7" fill="#1e293b" />
+              <circle cx="32" cy="41" r="2.6" fill="#1e293b" />
+            </g>
+          )}
+
+          {pet.species === "rabbit" && (
+            <g>
+              <ellipse cx="23" cy="16" rx="5.5" ry="15" fill="#f8fafc" />
+              <ellipse cx="41" cy="16" rx="5.5" ry="15" fill="#f8fafc" />
+              <ellipse cx="23" cy="16" rx="2.8" ry="11" fill="#fbcfe8" />
+              <ellipse cx="41" cy="16" rx="2.8" ry="11" fill="#fbcfe8" />
+              <circle cx="32" cy="38" r="19" fill="#ffffff" />
+              <circle cx="25" cy="36" r="2.6" fill="#be185d" />
+              <circle cx="39" cy="36" r="2.6" fill="#be185d" />
+              <circle cx="32" cy="41" r="2.2" fill="#f472b6" />
+            </g>
+          )}
+
+          {pet.species === "slime" && (
+            <g>
+              <path d="M12 44 C12 24, 22 16, 32 16 C42 16, 52 24, 52 44 C52 52, 44 55, 32 55 C20 55, 12 52, 12 44 Z" fill="#38bdf8" />
+              <ellipse cx="24" cy="25" rx="5" ry="2.5" transform="rotate(-25 24 25)" fill="#bae6fd" />
+              <circle cx="25" cy="38" r="2.8" fill="#0f172a" />
+              <circle cx="39" cy="38" r="2.8" fill="#0f172a" />
+              <path d="M28 43 Q32 47 36 43" fill="none" stroke="#0f172a" strokeWidth="2.2" strokeLinecap="round" />
+            </g>
+          )}
+
+          {pet.species === "ghost" && (
+            <g>
+              <path d="M15 34 C15 20, 22 13, 32 13 C42 13, 49 20, 49 34 L49 52 L42 47 L36 53 L32 47 L28 53 L22 47 L15 52 Z" fill="#e2e8f0" />
+              <circle cx="26" cy="31" r="3" fill="#0f172a" />
+              <circle cx="38" cy="31" r="3" fill="#0f172a" />
+              <ellipse cx="32" cy="38" rx="3" ry="3.8" fill="#64748b" />
+            </g>
+          )}
+
+          {pet.species === "robot" && (
+            <g>
+              <line x1="32" y1="8" x2="32" y2="17" stroke="#94a3b8" strokeWidth="3" />
+              <circle cx="32" cy="7" r="3.5" fill="#38bdf8" />
+              <rect x="13" y="17" width="38" height="34" rx="10" fill="#334155" stroke="#94a3b8" strokeWidth="2" />
+              <rect x="19" y="25" width="26" height="14" rx="5" fill="#0f172a" />
+              <circle cx="26" cy="32" r="3" fill="#22d3ee" />
+              <circle cx="38" cy="32" r="3" fill="#22d3ee" />
+              <line x1="25" y1="44" x2="39" y2="44" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" />
+            </g>
+          )}
+
+          {pet.species === "panda" && (
+            <g>
+              <circle cx="17" cy="20" r="7" fill="#1e293b" />
+              <circle cx="47" cy="20" r="7" fill="#1e293b" />
+              <circle cx="32" cy="36" r="20" fill="#ffffff" />
+              <ellipse cx="24" cy="34" rx="5.5" ry="4.5" transform="rotate(-18 24 34)" fill="#1e293b" />
+              <ellipse cx="40" cy="34" rx="5.5" ry="4.5" transform="rotate(18 40 34)" fill="#1e293b" />
+              <circle cx="24" cy="34" r="2" fill="#ffffff" />
+              <circle cx="40" cy="34" r="2" fill="#ffffff" />
+              <ellipse cx="32" cy="40" rx="3" ry="2" fill="#1e293b" />
+              <path d="M28 44 Q32 47 36 44" fill="none" stroke="#1e293b" strokeWidth="2" strokeLinecap="round" />
+            </g>
+          )}
+
+          {pet.species === "penguin" && (
+            <g>
+              <circle cx="32" cy="36" r="20" fill="#1e293b" />
+              <path d="M18 38 C18 26, 25 23, 32 28 C39 23, 46 26, 46 38 C46 50, 40 54, 32 54 C24 54, 18 50, 18 38 Z" fill="#f8fafc" />
+              <circle cx="25" cy="33" r="2.6" fill="#0f172a" />
+              <circle cx="39" cy="33" r="2.6" fill="#0f172a" />
+              <polygon points="28,38 36,38 32,43" fill="#f59e0b" />
+            </g>
+          )}
+
+          {pet.species === "bear" && (
+            <g>
+              <circle cx="17" cy="20" r="7" fill="#78350f" />
+              <circle cx="47" cy="20" r="7" fill="#78350f" />
+              <circle cx="17" cy="20" r="3.5" fill="#d97706" />
+              <circle cx="47" cy="20" r="3.5" fill="#d97706" />
+              <circle cx="32" cy="36" r="20" fill="#92400e" />
+              <ellipse cx="32" cy="41" rx="9" ry="7" fill="#fde68a" />
+              <circle cx="25" cy="33" r="2.6" fill="#1e293b" />
+              <circle cx="39" cy="33" r="2.6" fill="#1e293b" />
+              <circle cx="32" cy="38.5" r="2.8" fill="#1e293b" />
+            </g>
+          )}
+
+          {pet.species === "owl" && (
+            <g>
+              <polygon points="15,22 14,12 24,18" fill="#7c2d12" />
+              <polygon points="49,22 50,12 40,18" fill="#7c2d12" />
+              <circle cx="32" cy="36" r="20" fill="#9a3412" />
+              <circle cx="24" cy="34" r="7.5" fill="#fef3c7" />
+              <circle cx="40" cy="34" r="7.5" fill="#fef3c7" />
+              <circle cx="24" cy="34" r="3.2" fill="#0f172a" />
+              <circle cx="40" cy="34" r="3.2" fill="#0f172a" />
+              <polygon points="29,39 35,39 32,45" fill="#f59e0b" />
+            </g>
+          )}
+        </svg>
+      )}
+
+      <PetOutfitOverlay
+        outfit={pet.outfit}
+        outfitColor={pet.outfitColor}
+        outfitUrl={pet.outfitUrl}
+      />
     </div>
   );
 }
 
-function MemberPetPanel({
-  member,
+function CardClimbingPet({
+  pet,
+  primaryColor,
+}: {
+  pet: MemberPetConfig;
+  primaryColor: string;
+}) {
+  const isLeft = pet.climbSide === "left";
+
+  return (
+    <div
+      className={`rl-card-climber ${
+        pet.canClimb ? "is-climbing" : "is-perched"
+      } ${isLeft ? "is-left" : "is-right"}`}
+      title={`${pet.name} (Lv.${pet.level} · ${PET_OUTFIT_LABELS[pet.outfit]})`}
+    >
+      <div className="rl-climber-body">
+        <PetFigure pet={pet} size={38} />
+        <div
+          className="rl-climber-tag"
+          style={{
+            borderColor: `${primaryColor}88`,
+          }}
+        >
+          <span>{pet.name}</span>
+          <span style={{ color: "#fbbf24" }}>Lv.{pet.level}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MemberPetShowcase({
+  pets,
   gradient,
   primaryColor,
 }: {
-  member: any;
+  pets: MemberPetConfig[];
   gradient: string;
   primaryColor: string;
 }) {
-  const pet = useMemo(() => resolveMemberPet(member), [member]);
-  const memberKey = String(member?._key || member?.id || member?.name || "");
-  const { level, currentExp, addXp, adoptedPreset, adopt } = usePetProgress(
-    memberKey,
-    pet.baseLevel
-  );
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [patCount, setPatCount] = useState(0);
+  const [hop, setHop] = useState(false);
 
-  const [reaction, setReaction] = useState<string>("");
-  const [bounce, setBounce] = useState(false);
+  useEffect(() => {
+    setSelectedIdx(0);
+    setPatCount(0);
+  }, [pets]);
 
-  const activePreset = adoptedPreset || pet.preset;
-  const hasPet = pet.hasExplicit || Boolean(adoptedPreset);
-  const displayPetName = adoptedPreset
-    ? PET_PRESET_LABELS[adoptedPreset]
-    : pet.name;
+  if (!pets || pets.length === 0) return null;
 
-  function triggerInteraction(label: string, gainXp: number) {
-    addXp(gainXp);
-    setReaction(label);
-    setBounce(true);
-    setTimeout(() => setBounce(false), 380);
-    setTimeout(() => {
-      setReaction((prev) => (prev === label ? "" : prev));
-    }, 1400);
-  }
+  const activePet = pets[selectedIdx % pets.length];
 
-  if (!hasPet) {
-    return (
-      <div
-        style={{
-          margin: "0 auto 12px",
-          padding: "10px 12px",
-          borderRadius: 14,
-          background: "rgba(255, 255, 255, 0.04)",
-          border: "1px dashed rgba(255, 255, 255, 0.18)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-        }}
-      >
-        <span style={{ fontSize: 12, color: "#cbd5e1" }}>
-          🐾 ยังไม่มีสัตว์เลี้ยงคู่ใจ
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            const pick =
-              ALL_PET_PRESETS[
-                Math.floor(Math.random() * ALL_PET_PRESETS.length)
-              ];
-            adopt(pick);
-          }}
-          style={{
-            padding: "5px 11px",
-            borderRadius: 999,
-            border: "1px solid rgba(255,255,255,0.24)",
-            background: gradient,
-            color: "#ffffff",
-            fontSize: 11,
-            fontWeight: 700,
-            cursor: "pointer",
-          }}
-        >
-          + สุ่มรับเลี้ยงคู่ใจ
-        </button>
-      </div>
-    );
+  function handlePat() {
+    setPatCount((c) => c + 1);
+    setHop(true);
+    setTimeout(() => setHop(false), 360);
   }
 
   return (
@@ -522,11 +603,50 @@ function MemberPetPanel({
         margin: "0 auto 12px",
         padding: "11px 13px",
         borderRadius: 16,
-        background: "rgba(0, 0, 0, 0.36)",
+        background: "rgba(0, 0, 0, 0.38)",
         border: `1px solid ${primaryColor}55`,
         textAlign: "left",
       }}
     >
+      {pets.length > 1 ? (
+        <div
+          style={{
+            display: "flex",
+            gap: 6,
+            marginBottom: 9,
+            overflowX: "auto",
+            paddingBottom: 2,
+          }}
+        >
+          {pets.map((p, idx) => {
+            const active = idx === selectedIdx;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setSelectedIdx(idx)}
+                style={{
+                  padding: "3px 10px",
+                  borderRadius: 999,
+                  border: "1px solid",
+                  borderColor: active
+                    ? "rgba(255,255,255,0.35)"
+                    : "rgba(255,255,255,0.12)",
+                  background: active ? gradient : "rgba(255,255,255,0.06)",
+                  color: "#fff",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {p.name}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
       <div
         style={{
           display: "flex",
@@ -535,48 +655,28 @@ function MemberPetPanel({
           gap: 10,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
           <div
             style={{
-              width: 46,
-              height: 46,
+              width: 50,
+              height: 50,
               borderRadius: 14,
               background: "rgba(255,255,255,0.07)",
               border: "1px solid rgba(255,255,255,0.14)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              transform: bounce ? "scale(1.22) translateY(-4px)" : "scale(1)",
-              transition: "transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)",
-              position: "relative",
+              transform: hop ? "scale(1.2) translateY(-5px)" : "scale(1)",
+              transition: "transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)",
             }}
           >
-            <PetArtwork
-              preset={activePreset}
-              imageUrl={adoptedPreset ? "" : pet.imageUrl}
-              size={36}
-            />
-            {reaction ? (
-              <span
-                style={{
-                  position: "absolute",
-                  top: -12,
-                  right: -8,
-                  fontSize: 13,
-                  fontWeight: 800,
-                  color: "#fb7185",
-                  textShadow: "0 2px 6px rgba(0,0,0,0.8)",
-                }}
-              >
-                {reaction}
-              </span>
-            ) : null}
+            <PetFigure pet={activePet} size={38} />
           </div>
 
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ fontSize: 13, fontWeight: 800, color: "#fff" }}>
-                {displayPetName}
+              <span style={{ fontSize: 13.5, fontWeight: 800, color: "#fff" }}>
+                {activePet.name}
               </span>
               <span
                 style={{
@@ -588,202 +688,40 @@ function MemberPetPanel({
                   color: "#fff",
                 }}
               >
-                Lv.{level}
+                Lv.{activePet.level}
               </span>
             </div>
-            <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
-              อารมณ์: {pet.mood} · EXP {currentExp}/100
+            <div style={{ fontSize: 11, color: "#cbd5e1", marginTop: 2 }}>
+              {PET_SPECIES_LABELS[activePet.species]} · ชุด:{" "}
+              <b style={{ color: "#fbbf24" }}>
+                {PET_OUTFIT_LABELS[activePet.outfit]}
+              </b>
+            </div>
+            <div style={{ fontSize: 10.5, color: "#94a3b8", marginTop: 1 }}>
+              อารมณ์: {activePet.mood}{" "}
+              {activePet.canClimb ? "· 🧗 ปีนการ์ดได้" : ""}
             </div>
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 5 }}>
-          <button
-            type="button"
-            onClick={() => triggerInteraction("♥ +15", 15)}
-            style={{
-              padding: "5px 9px",
-              borderRadius: 999,
-              border: "1px solid rgba(255,255,255,0.2)",
-              background: "rgba(255,255,255,0.08)",
-              color: "#fff",
-              fontSize: 11,
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-          >
-            ✋ ลูบหัว
-          </button>
-          <button
-            type="button"
-            onClick={() => triggerInteraction("🍖 +25", 25)}
-            style={{
-              padding: "5px 9px",
-              borderRadius: 999,
-              border: "1px solid rgba(255,255,255,0.25)",
-              background: gradient,
-              color: "#fff",
-              fontSize: 11,
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-          >
-            🍖 ให้อาหาร
-          </button>
-        </div>
-      </div>
-
-      <div
-        style={{
-          marginTop: 8,
-          height: 5,
-          borderRadius: 999,
-          background: "rgba(255,255,255,0.1)",
-          overflow: "hidden",
-        }}
-      >
-        <div
+        <button
+          type="button"
+          onClick={handlePat}
           style={{
-            width: `${currentExp}%`,
-            height: "100%",
-            background: gradient,
-            transition: "width 0.25s ease",
-          }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function FloatingPetDock({
-  members,
-  gradient,
-  primaryColor,
-}: {
-  members: any[];
-  gradient: string;
-  primaryColor: string;
-}) {
-  const [visible, setVisible] = useState(true);
-  const [presetIdx, setPresetIdx] = useState(0);
-  const [hearts, setHearts] = useState(0);
-
-  const memberPets = useMemo(() => {
-    return members
-      .map((m) => ({ owner: m.name, pet: resolveMemberPet(m) }))
-      .filter((item) => item.pet.hasExplicit);
-  }, [members]);
-
-  const currentMascot = useMemo(() => {
-    if (memberPets.length > 0) {
-      const pick = memberPets[presetIdx % memberPets.length];
-      return {
-        label: `${pick.pet.name} (${pick.owner})`,
-        preset: pick.pet.preset,
-        imageUrl: pick.pet.imageUrl,
-      };
-    }
-    const p = ALL_PET_PRESETS[presetIdx % ALL_PET_PRESETS.length];
-    return {
-      label: PET_PRESET_LABELS[p],
-      preset: p,
-      imageUrl: "",
-    };
-  }, [memberPets, presetIdx]);
-
-  if (!visible) {
-    return (
-      <button
-        type="button"
-        className="rl-pet-dock-recall"
-        onClick={() => setVisible(true)}
-      >
-        🐾 เรียกสัตว์เลี้ยง
-      </button>
-    );
-  }
-
-  return (
-    <div
-      className="rl-pet-dock"
-      style={{
-        borderColor: `${primaryColor}55`,
-      }}
-    >
-      <button
-        type="button"
-        className="rl-buddy-hop"
-        onClick={() => setHearts((h) => h + 1)}
-        title="กดเพื่อลูบหัวสัตว์เลี้ยง"
-        style={{
-          background: "transparent",
-          border: "none",
-          padding: 0,
-          cursor: "pointer",
-        }}
-      >
-        <PetArtwork
-          preset={currentMascot.preset}
-          imageUrl={currentMascot.imageUrl}
-          size={30}
-        />
-      </button>
-
-      <div style={{ lineHeight: 1.2, maxWidth: 130 }}>
-        <div
-          style={{
-            fontSize: 11,
-            fontWeight: 800,
+            padding: "6px 11px",
+            borderRadius: 999,
+            border: "1px solid rgba(255,255,255,0.22)",
+            background: "rgba(255,255,255,0.08)",
             color: "#fff",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
+            fontSize: 11,
+            fontWeight: 700,
+            cursor: "pointer",
+            flexShrink: 0,
           }}
         >
-          {currentMascot.label}
-        </div>
-        <div style={{ fontSize: 10, color: "#fb7185", fontWeight: 700 }}>
-          ♥ {hearts} ความสุข
-        </div>
+          ✋ ลูบหัว {patCount > 0 ? `(${patCount})` : ""}
+        </button>
       </div>
-
-      <button
-        type="button"
-        onClick={() => setPresetIdx((i) => i + 1)}
-        title="เปลี่ยนตัวสัตว์เลี้ยง"
-        style={{
-          padding: "4px 8px",
-          borderRadius: 999,
-          border: "none",
-          background: gradient,
-          color: "#fff",
-          fontSize: 10,
-          fontWeight: 700,
-          cursor: "pointer",
-          flexShrink: 0,
-        }}
-      >
-        เปลี่ยนตัว
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setVisible(false)}
-        aria-label="ซ่อนสัตว์เลี้ยง"
-        style={{
-          width: 22,
-          height: 22,
-          borderRadius: "50%",
-          border: "1px solid rgba(255,255,255,0.16)",
-          background: "rgba(255,255,255,0.06)",
-          color: "#cbd5e1",
-          fontSize: 10,
-          cursor: "pointer",
-          flexShrink: 0,
-        }}
-      >
-        ✕
-      </button>
     </div>
   );
 }
@@ -2316,7 +2254,7 @@ function DiscordDecoration({ preset }: { preset?: string }) {
         <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
           <circle cx="60" cy="60" r="49" fill="none" stroke="#e11d48" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px #be123c)" }} />
           <path d="M30 24 C18 14, 20 2, 32 6 C28 12, 33 17, 38 20 Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1" />
-          <path d="M90 24 C102 14, 100 2, 88 6 C92 12, 87 17, 82 20 Z" fill="#e11d48" stroke="#fda4af" strokeWidth="1" />
+          <path d="M90 24 C102 14, 100 2, 88 6 C92 12, 87 17, 82 20 Z" fill="#e11d48" stroke="#fda4af" stroke-width="1" />
           <path d="M84 102 Q98 114 108 104 L112 108 L106 98 L98 103 Z" fill="#e11d48" />
         </svg>
       );
@@ -2334,9 +2272,9 @@ function DiscordDecoration({ preset }: { preset?: string }) {
       return (
         <svg viewBox="0 0 120 120" style={{ width: "100%", height: "100%", overflow: "visible" }}>
           <circle cx="60" cy="60" r="49" fill="none" stroke="#f472b6" strokeWidth="3" style={{ filter: "drop-shadow(0 0 6px #ec4899)" }} />
-          <polygon points="24,28 22,4 44,18" fill="#1f2937" stroke="#f472b6" strokeWidth="2.5" strokeLinejoin="round" />
+          <polygon points="24,28 22,4 44,18" fill="#1f2937" stroke="#f472b6" stroke-width="2.5" strokeLinejoin="round" />
           <polygon points="27,24 26,10 39,18" fill="#f9a8d4" />
-          <polygon points="96,28 98,4 76,18" fill="#1f2937" stroke="#f472b6" strokeWidth="2.5" strokeLinejoin="round" />
+          <polygon points="96,28 98,4 76,18" fill="#1f2937" stroke="#f472b6" stroke-width="2.5" strokeLinejoin="round" />
           <polygon points="93,24 94,10 81,18" fill="#f9a8d4" />
         </svg>
       );
@@ -2346,8 +2284,8 @@ function DiscordDecoration({ preset }: { preset?: string }) {
           <circle cx="60" cy="60" r="49" fill="none" stroke="#facc15" strokeWidth="3" style={{ filter: "drop-shadow(0 0 7px #eab308)" }} />
           <polyline points="22,12 14,26 24,26 16,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
           <polyline points="98,12 106,26 96,26 104,40" fill="none" stroke="#fef08a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
-          <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" stroke-linejoin="round" />
+          <polyline points="20,82 12,96 22,96 14,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="100,82 108,96 98,96 106,110" fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
     default:
@@ -2565,12 +2503,14 @@ export default function MemberDirectory({
       const baseLikes = Number(m?.likes) || 0;
       const totalLikes = baseLikes + (extraLikes[memberKey] || 0);
       const existingAvatar = resolveMemberAvatar(m);
+      const resolvedPets = resolveMemberPets(m);
 
       return {
         ...m,
         _key: memberKey,
         avatarUrl: existingAvatar || m?.avatarUrl || "",
         _likes: totalLikes,
+        _pets: resolvedPets,
       };
     });
   }, [members, extraLikes]);
@@ -2788,7 +2728,7 @@ export default function MemberDirectory({
               return false;
             }
             if (!normalizedQuery) return true;
-            const petInfo = resolveMemberPet(m);
+            const petNames = (m._pets || []).map((p: MemberPetConfig) => p.name);
             const haystack = [
               m.name,
               m.title,
@@ -2797,7 +2737,7 @@ export default function MemberDirectory({
               m.statusText,
               m.cardTag,
               m.gameUid,
-              petInfo.hasExplicit ? petInfo.name : "",
+              ...petNames,
               cat.name,
             ]
               .filter(Boolean)
@@ -3009,69 +2949,76 @@ export default function MemberDirectory({
           0%, 100% { opacity: 1; transform: scale(1); }
           50% { opacity: 0.45; transform: scale(0.82); }
         }
-        @keyframes rlPetFloat {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-2.5px); }
-        }
-        @keyframes rlBuddyHop {
-          0%, 100% { transform: translateY(0) rotate(-3deg); }
-          50% { transform: translateY(-5px) rotate(3deg); }
-        }
-        .rl-card-pet-pill {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          margin: 7px auto 2px;
-          padding: 4px 10px 4px 6px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.06);
-          border: 1px solid rgba(255, 255, 255, 0.14);
-          font-size: 11px;
-          font-weight: 700;
-          color: #f1f5f9;
-          max-width: 100%;
-        }
-        .rl-card-pet-icon {
-          animation: rlPetFloat 2.2s ease-in-out infinite;
-        }
-        .rl-buddy-hop {
-          animation: rlBuddyHop 1.5s ease-in-out infinite;
-        }
-        .rl-pet-dock {
-          position: fixed;
-          left: 14px;
-          bottom: 14px;
-          z-index: 40;
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          padding: 6px 10px;
-          border-radius: 999px;
-          background: rgba(12, 14, 22, 0.88);
-          border: 1px solid rgba(255, 255, 255, 0.18);
-          backdrop-filter: blur(10px);
-          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
-        }
-        .rl-pet-dock-recall {
-          position: fixed;
-          left: 14px;
-          bottom: 14px;
-          z-index: 40;
-          padding: 7px 12px;
-          border-radius: 999px;
-          background: rgba(12, 14, 22, 0.86);
-          border: 1px solid rgba(255, 255, 255, 0.18);
-          color: #fff;
-          font-size: 11px;
-          font-weight: 700;
-          cursor: pointer;
-          backdrop-filter: blur(8px);
-        }
-        @media (max-width: 640px) {
-          .rl-pet-dock,
-          .rl-pet-dock-recall {
-            bottom: 58px;
+        @keyframes rlPetClimbCycle {
+          0% {
+            transform: translate3d(0, 128px, 0) rotate(-14deg) scale(0.94);
           }
+          14% {
+            transform: translate3d(0, 96px, 0) rotate(12deg) scale(1);
+          }
+          28% {
+            transform: translate3d(0, 64px, 0) rotate(-12deg) scale(0.95);
+          }
+          42% {
+            transform: translate3d(0, 32px, 0) rotate(12deg) scale(1);
+          }
+          56% {
+            transform: translate3d(0, 0px, 0) rotate(-6deg) scale(1.04);
+          }
+          70% {
+            transform: translate3d(0, -4px, 0) rotate(5deg) scale(1.04);
+          }
+          84% {
+            transform: translate3d(0, 0px, 0) rotate(-4deg) scale(1);
+          }
+          92% {
+            transform: translate3d(0, 64px, 0) rotate(10deg) scale(0.96);
+          }
+          100% {
+            transform: translate3d(0, 128px, 0) rotate(-14deg) scale(0.94);
+          }
+        }
+        @keyframes rlPetPerchBob {
+          0%, 100% { transform: translateY(0px) rotate(-3deg); }
+          50% { transform: translateY(-4px) rotate(3deg); }
+        }
+        .rl-card-climber {
+          position: absolute;
+          top: -22px;
+          z-index: 12;
+          pointer-events: none;
+        }
+        .rl-card-climber.is-right {
+          right: 14px;
+        }
+        .rl-card-climber.is-left {
+          left: 14px;
+        }
+        .rl-card-climber.is-climbing .rl-climber-body {
+          animation: rlPetClimbCycle 7.6s ease-in-out infinite;
+        }
+        .rl-card-climber.is-perched .rl-climber-body {
+          animation: rlPetPerchBob 2.2s ease-in-out infinite;
+        }
+        .rl-climber-body {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.65));
+        }
+        .rl-climber-tag {
+          margin-top: -4px;
+          padding: 1px 7px;
+          border-radius: 999px;
+          background: rgba(10, 12, 18, 0.9);
+          border: 1px solid;
+          font-size: 9px;
+          font-weight: 800;
+          color: #ffffff;
+          white-space: nowrap;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
         }
         .rl-ticker-bar {
           max-width: 1120px;
@@ -3266,6 +3213,7 @@ export default function MemberDirectory({
         }
         .member-clickable {
           cursor: pointer;
+          overflow: visible !important;
           transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
           transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
           -webkit-tap-highlight-color: transparent;
@@ -3679,7 +3627,7 @@ export default function MemberDirectory({
         .rl-vs-dock {
           position: fixed;
           left: 50%;
-          bottom: 104px;
+          bottom: 58px;
           transform: translateX(-50%);
           z-index: 45;
           width: calc(100% - 24px);
@@ -4179,6 +4127,7 @@ export default function MemberDirectory({
                 const isPop = justLikedId === m._key;
                 const vsIndex = compareIds.indexOf(m._key);
                 const isPickedVs = vsIndex !== -1;
+                const leadPet: MemberPetConfig | undefined = m._pets?.[0];
 
                 return (
                   <article
@@ -4215,6 +4164,13 @@ export default function MemberDirectory({
                     }}
                   >
                     {enable3dTilt ? <div className="rl-holo-shine" /> : null}
+
+                    {leadPet ? (
+                      <CardClimbingPet
+                        pet={leadPet}
+                        primaryColor={primaryColor}
+                      />
+                    ) : null}
 
                     {cornerTag ? (
                       <span
@@ -4283,6 +4239,8 @@ export default function MemberDirectory({
                           marginLeft: -18,
                           marginRight: -18,
                           height: 92,
+                          borderTopLeftRadius: "inherit",
+                          borderTopRightRadius: "inherit",
                           background:
                             m.bannerColor?.trim() ||
                             "linear-gradient(120deg, #1e293b, #0f172a)",
@@ -4383,7 +4341,6 @@ export default function MemberDirectory({
                     <h3 style={nameStyle(m, gradient)}>{m.name}</h3>
                     <MemberBadges badges={m.badges} />
                     <div className="role">{m.title || cat.name}</div>
-                    <MemberPetBadge member={m} primaryColor={primaryColor} />
 
                     {showDiscordId && m.discordId ? (
                       <div
@@ -4573,12 +4530,6 @@ export default function MemberDirectory({
           </div>
         </div>
       ) : null}
-
-      <FloatingPetDock
-        members={enrichedMembers}
-        gradient={gradient}
-        primaryColor={primaryColor}
-      />
 
       <div className="rl-effect-switcher" aria-label="เลือกเอฟเฟกต์ฉากหลัง">
         {(
@@ -4946,8 +4897,7 @@ export default function MemberDirectory({
 
               <div className="rl-vs-stat-row">
                 <div style={{ textAlign: "left", color: "#e2e8f0" }}>
-                  {getStatusLabel(memberA.status, memberA.statusText) ||
-                    "ไม่ออนไลน์"}
+                  {memberA._pets?.[0]?.name || "ไม่มี"}
                 </div>
                 <div
                   style={{
@@ -4957,11 +4907,10 @@ export default function MemberDirectory({
                     fontWeight: 700,
                   }}
                 >
-                  สถานะ
+                  สัตว์เลี้ยงคู่ใจ
                 </div>
                 <div style={{ textAlign: "right", color: "#e2e8f0" }}>
-                  {getStatusLabel(memberB.status, memberB.statusText) ||
-                    "ไม่ออนไลน์"}
+                  {memberB._pets?.[0]?.name || "ไม่มี"}
                 </div>
               </div>
 
@@ -5236,8 +5185,8 @@ export default function MemberDirectory({
                   {activeMember.title || selectedCategoryName}
                 </div>
 
-                <MemberPetPanel
-                  member={activeMember}
+                <MemberPetShowcase
+                  pets={activeMember._pets}
                   gradient={gradient}
                   primaryColor={primaryColor}
                 />
@@ -5701,33 +5650,26 @@ export default function MemberDirectory({
                   {modalShareUrl ? (
                     <div
                       style={{
-                        padding: "12px",
+                        padding: 12,
                         borderRadius: 16,
-                        background: "rgba(0,0,0,0.36)",
+                        background: "rgba(255,255,255,0.05)",
                         border: "1px solid rgba(255,255,255,0.12)",
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        gap: 8,
                       }}
                     >
-                      <div
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&bgcolor=0e1016&color=ffffff&data=${encodeURIComponent(
+                          modalShareUrl
+                        )}`}
+                        alt="QR Code แชร์การ์ด"
+                        width={126}
+                        height={126}
                         style={{
-                          padding: 8,
-                          borderRadius: 12,
-                          background: "#ffffff",
+                          borderRadius: 10,
+                          margin: "0 auto 8px",
+                          display: "block",
+                          border: "1px solid rgba(255,255,255,0.16)",
                         }}
-                      >
-                        <img
-                          src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(
-                            modalShareUrl
-                          )}`}
-                          alt={`QR Code สำหรับการ์ด ${activeMember.name}`}
-                          width={116}
-                          height={116}
-                          style={{ display: "block" }}
-                        />
-                      </div>
+                      />
                       <div style={{ fontSize: 11, color: mutedColor }}>
                         สแกน QR Code เพื่อเปิดการ์ดของ {activeMember.name}
                       </div>
@@ -5737,10 +5679,10 @@ export default function MemberDirectory({
 
                 <div
                   style={{
-                    marginTop: 14,
                     display: "flex",
                     justifyContent: "center",
                     gap: 8,
+                    marginTop: 14,
                   }}
                 >
                   <button
@@ -5750,10 +5692,9 @@ export default function MemberDirectory({
                     style={{
                       background: gradient,
                       borderColor: "rgba(255,255,255,0.28)",
-                      padding: "8px 18px",
                     }}
                   >
-                    ↺ พลิกกลับด้านหน้า
+                    <span>↺ กลับด้านหน้า</span>
                   </button>
                 </div>
               </div>
@@ -5765,7 +5706,7 @@ export default function MemberDirectory({
             className="rl-fly-close-btn"
             onClick={closeMember}
           >
-            ✕ ปิดหน้าต่างเพื่อดูคนอื่น
+            <span>ปิดการ์ด (ESC)</span>
           </button>
         </div>
       )}
